@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/license"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/websearch"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -88,7 +89,40 @@ func ProvideRouter(
 		service.SetWebSearchManager(websearch.NewManager(configs, redisClient))
 	})
 
-	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient)
+	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, newLicenseGate(cfg))
+}
+
+// newLicenseGate builds the remote-license gate. It returns nil when the
+// deployment has not configured license.server_url/license.key, which keeps
+// the gateway unrestricted for installations that are not onboarded yet.
+func newLicenseGate(cfg *config.Config) gin.HandlerFunc {
+	if cfg == nil {
+		return nil
+	}
+	settings := cfg.License
+	options := license.Config{
+		ServerURL:     settings.ServerURL,
+		Key:           settings.Key,
+		CheckInterval: time.Duration(settings.CheckIntervalSeconds) * time.Second,
+		GracePeriod:   time.Duration(settings.GracePeriodSeconds) * time.Second,
+		Timeout:       time.Duration(settings.TimeoutSeconds) * time.Second,
+		StateFile:     settings.StateFile,
+	}
+	if !options.Enabled() {
+		return nil
+	}
+	if identity, err := license.CollectIdentity(); err != nil {
+		log.Printf("license: cannot determine machine code: %v", err)
+	} else {
+		options.MachineCode = identity.MachineCode()
+	}
+
+	manager := license.NewManager(options, license.NewHTTPClient(license.HTTPClientOptions{
+		BaseURL: options.ServerURL,
+		Timeout: options.Timeout,
+	}))
+	manager.Start(context.Background())
+	return middleware2.LicenseGate(manager.Snapshot)
 }
 
 func configureTrustedProxies(r *gin.Engine, cfg config.ServerConfig) {
