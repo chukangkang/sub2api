@@ -30,7 +30,7 @@
 
 | 功能 | 主要文件 | 备注 |
 |---|---|---|
-| License 机器码绑定 | `backend/cmd/server/main.go` | ed25519 校验（`-sn` 参数）、`-machine-code` 打印注册码、机器码 = hostname + machine-id + product-uuid 三项必填（`SUB2API_DMI_PRODUCT_UUID` 可 env 覆盖）、内置 `LicensePublicKey`。**只动这一个文件**，是与上游冲突的唯一高风险点 |
+| 远程授权 | `backend/internal/license/**`、`backend/internal/licenseserver/**`、`backend/internal/server/middleware/license_gate.go`、`backend/internal/server/{http,router}.go`、`backend/internal/server/routes/gateway.go`、`backend/internal/config/config.go`、`backend/cmd/server/main.go`（仅 `-machine-code`）、`backend/cmd/licenseserver/**` | 旧本地 `-sn` ed25519 校验已移除。网关每 `license.check_interval_seconds`（默认 1h）回连授权服务，超过 `grace_period_seconds`（默认 2h）拿不到即关闭 API 转发（管理面板保留）。详见 `docs/REMOTE_LICENSE.md` |
 | Anthropic `/v1/messages` 官方对齐 | `backend/internal/handler/gateway_anthropic_validation*.go`、`gateway_handler.go`、`openai_gateway_handler*.go`、`backend/internal/pkg/claude/constants.go`、`backend/internal/service/{domain_constants,setting_features}.go` | 请求校验、thinking 签名校验、max_tokens 上限表、错误 wire 类型对齐 |
 | 杂项 | `.gitignore`（`backend/sub2api-linux*`）、`frontend/package.json`（pnpm `onlyBuiltDependencies`） | 低冲突风险 |
 
@@ -60,20 +60,20 @@ git rebase main
 
 预期冲突点（按概率排序）：
 
-1. **`backend/cmd/server/main.go`**（license 区）
-   - 上游改了 import 区 / `var (...)` 构建变量区 / `main()` 开头的 flag 解析时必冲突。
-   - 解决口诀：保留上游的新增内容 + 叠加 license 的四块代码：
-     - import：`crypto/ed25519`、`crypto/sha256`、`encoding/base64`、`encoding/hex`、`fmt`
-     - `var` 块：`LicensePublicKey` 常量
-     - `const` 块 + `licenseIdentity` 结构体
-     - `main()` 中 `-machine-code` / `-sn` flag 及其处理逻辑
-     - 文件尾部的 license 函数群（`verifyLicense` … `isASCIISpace`）
-2. **`backend/internal/handler/*.go`**（Anthropic 对齐区）
+1. **`backend/cmd/server/main.go`**（license 区，现已极简）
+   - 只保留 `-machine-code` flag 及其 `license.CollectIdentity()` 调用。
+   - 其余授权逻辑已下沉到 `internal/license`，因此该文件的冲突面比旧版小得多。
+2. **`backend/internal/server/{http,router}.go` + `routes/gateway.go`**（授权闸门接线）
+   - 上游常改路由签名/中间件链：`SetupRouter`/`registerRoutes`/`RegisterGatewayRoutes` 的参数列表要跟着变。
+   - 口诀：在 `RegisterGatewayRoutes` 末尾保留 `licenseGate ...gin.HandlerFunc` 可变参数，
+     并把 `gate` 插到每个转发分组（`/v1`、`/v1beta`、`/backend-api/codex`、`/antigravity/*`、rootRoute）的最前面。
+   - 上游若有源码级路由断言（如 `gateway_model_allowlist_test.go`），同步更新期望字符串。
+3. **`backend/internal/handler/*.go`**（Anthropic 对齐区）
    - 常见于 `gateway_handler.go`、`openai_gateway_handler.go` 的同区域并行修改。
    - 解决原则：以上游新逻辑为底，把校验调用点（validate 入口、request_id 对齐、错误类型映射）重新挂回去。
-3. **wire 相关文件**（`backend/cmd/server/wire.go`、`wire_gen.go`）
+4. **wire 相关文件**（`backend/cmd/server/wire.go`、`wire_gen.go`）
    - 若上游改了 DI 图，rebase 后需重新生成：`cd backend && go generate ./cmd/server`（wire）。
-4. **测试文件**：多为「双方都在文件尾部追加测试」型冲突，两边都保留即可。
+5. **测试文件**：多为「双方都在文件尾部追加测试」型冲突，两边都保留即可。
 
 ### 3.3 验证（每次 rebase 后必做）
 

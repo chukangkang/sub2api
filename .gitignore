@@ -148,6 +148,7 @@ docs/*
 !docs/admin-api-keys.md
 !docs/mcp.md
 !docs/FORK_SYNC_WORKFLOW.md
+!docs/REMOTE_LICENSE.md
 !docs/PAYMENT.md
 !docs/PAYMENT_CN.md
 !docs/ADMIN_PAYMENT_INTEGRATION_API.md

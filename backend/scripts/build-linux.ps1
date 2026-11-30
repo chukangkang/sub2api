@@ -5,11 +5,11 @@
 #
 # 可选参数:
 #   -Version 0.2.7              手动指定版本号（默认读 cmd/server/VERSION）
-#   -LicensePublicKey <key>     手动指定公钥（默认用内置值）
 #   -Out bin\sub2api            输出路径
+#
+# 授权已改为远程校验，不再需要编译期公钥；见 docs/REMOTE_LICENSE.md。
 param(
     [string]$Version = "",
-    [string]$LicensePublicKey = "qnmdBw9L6pEU7QLuiHvbDk-va7XOLDdljDjVGUOJr-M",
     [string]$Out = "bin\sub2api"
 )
 
@@ -41,7 +41,7 @@ $commit = git rev-parse --short HEAD
 $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
 go build -tags=embed -trimpath `
-    "-ldflags=-s -w -X main.Version=$Version -X main.Commit=$commit -X main.Date=$date -X main.BuildType=release -X main.LicensePublicKey=$LicensePublicKey" `
+    "-ldflags=-s -w -X main.Version=$Version -X main.Commit=$commit -X main.Date=$date -X main.BuildType=release" `
     -o $Out ./cmd/server
 
 if ($LASTEXITCODE -ne 0) { throw "go build failed" }

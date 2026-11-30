@@ -1145,6 +1145,26 @@ plugins:
   start_timeout_seconds: 15
 
 # =============================================================================
+# Remote License (Optional)
+# 远程授权（可选）
+#
+# Leave server_url/key empty to keep the gateway unrestricted.
+# When configured, the gateway re-checks once per interval and disables API
+# forwarding (management panel stays available) after the grace period expires.
+# See docs/REMOTE_LICENSE.md.
+#
+# server_url / key 留空则网关不受限制。配置后按 check_interval_seconds 回连；
+# 连续失败超过宽限期即关闭 API 转发，管理面板仍可用。详见 docs/REMOTE_LICENSE.md。
+# =============================================================================
+license:
+  server_url: ""
+  key: ""
+  check_interval_seconds: 3600
+  grace_period_seconds: 7200
+  timeout_seconds: 15
+  state_file: "{{DATA_DIR}}/license-state.json"
+
+# =============================================================================
 # Pricing Data Source (Optional)
 # 定价数据源（可选）
 # =============================================================================

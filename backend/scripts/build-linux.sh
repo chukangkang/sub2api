@@ -6,8 +6,9 @@
 #
 # 可选环境变量:
 #   VERSION=0.2.7          手动指定版本号（默认走 resolve-version.sh）
-#   LICENSE_PUBLIC_KEY=... 手动指定公钥（默认用内置值）
 #   OUT=bin/sub2api        输出路径
+#
+# 授权已改为远程校验，不再需要编译期公钥；见 docs/REMOTE_LICENSE.md。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."   # -> backend/
@@ -33,7 +34,6 @@ export CGO_ENABLED=0
 echo "[env] $(go version) | GOPROXY=$GOPROXY"
 
 VERSION=${VERSION:-$(./scripts/resolve-version.sh)}
-LICENSE_PUBLIC_KEY=${LICENSE_PUBLIC_KEY:-"qnmdBw9L6pEU7QLuiHvbDk-va7XOLDdljDjVGUOJr-M"}   # 64字节公钥
 OUT=${OUT:-bin/sub2api}
 
 # 前置检查：embed 需要前端产物
@@ -52,8 +52,7 @@ CGO_ENABLED=0 go build \
     -X main.Version=${VERSION} \
     -X main.Commit=$(git rev-parse --short HEAD) \
     -X main.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
-    -X main.BuildType=release \
-    -X main.LicensePublicKey=${LICENSE_PUBLIC_KEY}" \
+    -X main.BuildType=release" \
   -o "$OUT" ./cmd/server
 
 echo "built: $OUT ($(du -h "$OUT" | cut -f1)), version=${VERSION}"
