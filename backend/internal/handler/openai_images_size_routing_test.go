@@ -49,7 +49,7 @@ func newOpenAIImagesSizeRoutingTestHandler(t *testing.T, accounts []service.Acco
 		billingService,
 		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg),
 		nil, nil, nil, nil,
-		cfg,
+		cfg, nil,
 	)
 	handler.maxAccountSwitches = 10
 	return handler

@@ -64,7 +64,7 @@ func runOpenAIImagesWithUpstream(t *testing.T, status int, upstreamBody string) 
 		billingService,
 		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg),
 		nil, nil, nil, nil,
-		cfg,
+		cfg, nil,
 	)
 	repo := &contentModerationHandlerTestRepo{}
 	h.contentModerationService = service.NewContentModerationService(

@@ -203,7 +203,7 @@ func captureResponsesEffortUsage(t *testing.T, model, body, ceiling string, mode
 		nil, nil, nil, nil, nil, nil, nil,
 	)
 	h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing,
-		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg)
+		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg, nil)
 	c, rec := newAstraProFailoverContext(t, body)
 	key := c.MustGet(string(middleware.ContextKeyAPIKey)).(*service.APIKey)
 	key.Group.Status = service.StatusActive
