@@ -1503,6 +1503,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 // Once the response is committed as SSE (keepalive pings went out), a bare JSON
 // body would be unreadable to the client's SSE parser, so the error is written
 // as an SSE error event instead.
+// error.type 归一到官方集合（§2.6），防止内部类型名泄漏给客户端。
 func writeAnthropicError(c *gin.Context, statusCode int, errType, message string) {
 	MarkResponseCommitted(c)
 	if c.Writer.Written() && strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream") {
@@ -1514,7 +1515,7 @@ func writeAnthropicError(c *gin.Context, statusCode int, errType, message string
 	c.JSON(statusCode, gin.H{
 		"type": "error",
 		"error": gin.H{
-			"type":    errType,
+			"type":    NormalizeClaudeErrorType(statusCode, errType),
 			"message": message,
 		},
 	})

@@ -451,7 +451,8 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		"upstream_error",
 		"Upstream request failed",
 	); matched {
-		writeGatewayErrorResponse(c, status, errType, errMsg)
+		// error.type 归一到官方集合（§2.6）
+		writeGatewayErrorResponse(c, status, NormalizeClaudeErrorType(status, errType), errMsg)
 
 		summary := upstreamMsg
 		if summary == "" {
@@ -523,8 +524,8 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		errMsg = "Upstream request failed"
 	}
 
-	// 返回自定义错误响应
-	writeGatewayErrorResponse(c, statusCode, errType, errMsg)
+	// 返回自定义错误响应（error.type 归一到官方集合，§2.6）
+	writeGatewayErrorResponse(c, statusCode, NormalizeClaudeErrorType(statusCode, errType), errMsg)
 
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)
@@ -627,7 +628,8 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		"upstream_error",
 		"Upstream request failed after retries",
 	); matched {
-		writeGatewayErrorResponse(c, status, errType, errMsg)
+		// error.type 归一到官方集合（§2.6）
+		writeGatewayErrorResponse(c, status, NormalizeClaudeErrorType(status, errType), errMsg)
 
 		summary := upstreamMsg
 		if summary == "" {
@@ -639,8 +641,8 @@ func (s *GatewayService) handleRetryExhaustedError(ctx context.Context, resp *ht
 		return nil, fmt.Errorf("upstream error: %d (retries exhausted, passthrough rule matched) message=%s", resp.StatusCode, summary)
 	}
 
-	// 返回统一的重试耗尽错误响应
-	writeGatewayErrorResponse(c, http.StatusBadGateway, "upstream_error", "Upstream request failed after retries")
+	// 返回统一的重试耗尽错误响应（error.type 归一到官方集合，§2.6）
+	writeGatewayErrorResponse(c, http.StatusBadGateway, NormalizeClaudeErrorType(http.StatusBadGateway, "upstream_error"), "Upstream request failed after retries")
 
 	if upstreamMsg == "" {
 		return nil, fmt.Errorf("upstream error: %d (retries exhausted)", resp.StatusCode)
