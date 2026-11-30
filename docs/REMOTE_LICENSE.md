@@ -62,6 +62,8 @@ license:
 ## 3. 授权服务端
 
 代码在 `backend/internal/licenseserver`，可执行入口 `backend/cmd/licenseserver`。
+部署方式（Docker Compose / systemd / TLS 反代 / 运维命令）见
+[`../deploy/licenseserver/README.md`](../deploy/licenseserver/README.md)。
 
 ```bash
 LICENSE_ADMIN_TOKEN=<strong-random> \
