@@ -1,0 +1,33 @@
+[Unit]
+Description=Sub2API License Server
+Documentation=https://github.com/chukangkang/sub2api/blob/main/docs/REMOTE_LICENSE.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sub2api
+Group=sub2api
+WorkingDirectory=/opt/sub2api-licenseserver
+
+# LICENSE_ADMIN_TOKEN 从 EnvironmentFile 读取，避免出现在 ps/unit 文件中。
+# 文件内容示例：LICENSE_ADMIN_TOKEN=openssl-rand-hex-32
+EnvironmentFile=/etc/sub2api-licenseserver.env
+Environment=LICENSE_STORE_PATH=/var/lib/sub2api-licenseserver/licenses.json
+
+ExecStart=/opt/sub2api-licenseserver/licenseserver -addr 127.0.0.1:8090 -release
+Restart=always
+RestartSec=5s
+
+# 最小权限加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/sub2api-licenseserver
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,38 @@
+# =============================================================================
+# Sub2API License Server — Docker Compose
+# =============================================================================
+# 用法：
+#   cp .env.example .env      # 填写 LICENSE_ADMIN_TOKEN
+#   docker compose up -d
+#   curl http://localhost:8090/healthz
+# =============================================================================
+
+services:
+  licenseserver:
+    build:
+      context: ../..
+      dockerfile: deploy/licenseserver/Dockerfile
+    image: sub2api-licenseserver:latest
+    container_name: sub2api-licenseserver
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # 生产环境建议只绑定 127.0.0.1，由 Caddy/Nginx 终止 TLS 后反代。
+      - "${BIND_HOST:-127.0.0.1}:${LICENSE_PORT:-8090}:8090"
+    volumes:
+      - licenseserver_data:/data
+    environment:
+      LICENSE_ADMIN_TOKEN: "${LICENSE_ADMIN_TOKEN:?LICENSE_ADMIN_TOKEN is required}"
+      LICENSE_STORE_PATH: /data/licenses.json
+      LICENSE_RELEASE: "1"
+      TZ: "${TZ:-Asia/Shanghai}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  licenseserver_data:
