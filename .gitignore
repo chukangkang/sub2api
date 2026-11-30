@@ -1,6 +1,7 @@
 # 本地杂项文档、测试数据和外部项目副本
 /docs-local/
 .codex
+demo-app/
 
 # ===================
 # Go 后端
@@ -14,7 +15,9 @@
 backend/bin/
 backend/server
 backend/sub2api
+backend/sub2api-linux*
 backend/main
+/test*
 
 # Go 测试二进制
 *.test
@@ -88,6 +91,13 @@ temp/
 .dev/
 .serena/
 
+# 本地 API 探测残留（请求体/响应/带 key 的脚本，勿入库）
+/tmp_*.json
+/tmp_*.txt
+/body_*.json
+/v_*.json
+/poll.ps1
+
 # ===================
 # 构建产物
 # ===================
@@ -137,6 +147,7 @@ docs/*
 !docs/moego-json-batching.md
 !docs/admin-api-keys.md
 !docs/mcp.md
+!docs/FORK_SYNC_WORKFLOW.md
 !docs/PAYMENT.md
 !docs/PAYMENT_CN.md
 !docs/ADMIN_PAYMENT_INTEGRATION_API.md
