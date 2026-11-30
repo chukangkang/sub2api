@@ -110,6 +110,7 @@ type Config struct {
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
+	License                 LicenseConfig                 `mapstructure:"license"`
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
@@ -187,6 +188,21 @@ type PluginConfig struct {
 	MaxUploadBytes       int64             `mapstructure:"max_upload_bytes"`
 	MaxUncompressedBytes int64             `mapstructure:"max_uncompressed_bytes"`
 	StartTimeoutSeconds  int               `mapstructure:"start_timeout_seconds"`
+}
+
+// LicenseConfig 配置远程授权校验。
+//
+// ServerURL 与 Key 同时非空时才启用校验；未配置时网关不受限制，保证升级后
+// 未接入授权的部署不会被立即禁用。启用后每 CheckIntervalSeconds 向授权服务
+// 校验一次，连续失败超过宽限期（GracePeriodSeconds）即关闭 API 网关转发，
+// 管理面板保持可用以便续期。
+type LicenseConfig struct {
+	ServerURL            string `mapstructure:"server_url" yaml:"server_url"`
+	Key                  string `mapstructure:"key" yaml:"key"`
+	CheckIntervalSeconds int    `mapstructure:"check_interval_seconds" yaml:"check_interval_seconds"`
+	GracePeriodSeconds   int    `mapstructure:"grace_period_seconds" yaml:"grace_period_seconds"`
+	TimeoutSeconds       int    `mapstructure:"timeout_seconds" yaml:"timeout_seconds"`
+	StateFile            string `mapstructure:"state_file" yaml:"state_file"`
 }
 
 type LogConfig struct {
@@ -2491,6 +2507,14 @@ func setDefaults() {
 	viper.SetDefault("plugins.max_upload_bytes", int64(128*1024*1024))
 	viper.SetDefault("plugins.max_uncompressed_bytes", int64(256*1024*1024))
 	viper.SetDefault("plugins.start_timeout_seconds", 15)
+
+	// 远程授权校验（默认关闭：server_url 为空即不启用）。
+	viper.SetDefault("license.server_url", "")
+	viper.SetDefault("license.key", "")
+	viper.SetDefault("license.check_interval_seconds", 3600)
+	viper.SetDefault("license.grace_period_seconds", 7200)
+	viper.SetDefault("license.timeout_seconds", 15)
+	viper.SetDefault("license.state_file", "data/license-state.json")
 
 	// Timezone (default to Asia/Shanghai for Chinese users)
 	viper.SetDefault("timezone", "Asia/Shanghai")
