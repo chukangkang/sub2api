@@ -132,7 +132,7 @@ func serveMessagesScenario(t *testing.T, sc preContentFailoverScenario) (*httpte
 		acquireUserSlotFn:    func(context.Context, int64, int, string) (bool, error) { return true, nil },
 		acquireAccountSlotFn: func(context.Context, int64, int, string) (bool, error) { return true, nil },
 	}
-	h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(cache), billingCache, &service.APIKeyService{}, nil, sc.passthrough, nil, nil, cfg)
+	h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(cache), billingCache, &service.APIKeyService{}, nil, sc.passthrough, nil, nil, cfg, nil)
 	apiKey := &service.APIKey{
 		ID: 9102, GroupID: &groupID,
 		User:  &service.User{ID: 9103, Status: service.StatusActive},
@@ -268,7 +268,8 @@ func TestOpenAIMessagesFailoverExhaustedAppliesFailedFrameRule(t *testing.T) {
 	t.Logf("status=%d body=%q", rec.Code, body)
 	require.Equal(t, 1, upstream.calls(), "body: %q", body)
 	require.Equal(t, http.StatusTeapot, rec.Code, "body: %q", body)
-	require.Equal(t, "upstream_error", gjson.Get(body, "error.type").String(), "body: %q", body)
+	// 本分支把 error.type 归一到 Anthropic 官方集合，upstream_error → api_error。
+	require.Equal(t, "api_error", gjson.Get(body, "error.type").String(), "body: %q", body)
 	require.Equal(t, "Rate limit reached for gpt-5.4", gjson.Get(body, "error.message").String(), "body: %q", body)
 }
 
@@ -280,7 +281,8 @@ func requireFailedFrameRuleJSON(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Logf("status=%d content-type=%q body=%q", rec.Code, rec.Header().Get("Content-Type"), body)
 	require.Equal(t, http.StatusTeapot, rec.Code, "body: %q", body)
 	require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
-	require.Equal(t, "upstream_error", gjson.Get(body, "error.type").String(), "body: %q", body)
+	// 本分支把 error.type 归一到 Anthropic 官方集合，upstream_error → api_error。
+	require.Equal(t, "api_error", gjson.Get(body, "error.type").String(), "body: %q", body)
 	require.Equal(t, "Rate limit reached for gpt-5.4", gjson.Get(body, "error.message").String(), "body: %q", body)
 }
 
