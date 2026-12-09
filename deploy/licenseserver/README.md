@@ -3,7 +3,35 @@
 > 对应 `backend/cmd/licenseserver`。客户端（网关）侧配置与协议见
 > [`../../docs/REMOTE_LICENSE.md`](../../docs/REMOTE_LICENSE.md)。
 
-## 0. 前置
+## 0. 拉取代码
+
+```bash
+git clone -b anthropic-api-style-v0.2.28 https://github.com/chukangkang/sub2api.git
+cd sub2api
+```
+
+验证关键文件存在：
+
+```bash
+ls backend/cmd/licenseserver/main.go   # 服务端入口
+ls deploy/licenseserver/Dockerfile     # 容器构建
+ls deploy/licenseserver/docker-compose.yml
+```
+
+> 如果只需要授权服务端而不关心网关本体，也可以 sparse checkout：
+>
+> ```bash
+> git clone --filter=blob:none --sparse -b anthropic-api-style-v0.2.28 \
+>   https://github.com/chukangkang/sub2api.git
+> cd sub2api
+> git sparse-checkout set backend deploy/licenseserver
+> ```
+
+> **网关本体（sub2api）部署**：本文档只覆盖授权服务端。网关的完整部署流程
+> （拉代码 → 构建 → 启动 → 接入授权）见
+> [`../DEPLOY_GATEWAY_CN.md`](../DEPLOY_GATEWAY_CN.md)。
+
+## 1. 前置
 
 | 项 | 要求 |
 |---|---|
@@ -14,7 +42,7 @@
 
 服务端无数据库、无 Redis、无前端，一个静态二进制即可运行。
 
-## 1. 方式 A：Docker Compose（推荐）
+## 2. 方式 A：Docker Compose（推荐）
 
 ```bash
 cd deploy/licenseserver
@@ -32,7 +60,7 @@ curl -s http://127.0.0.1:8090/healthz    # {"status":"ok"}
 数据卷：`licenseserver_data:/data`，`docker compose down` 不会删除；
 `down -v` 会删，届时授权全部丢失。
 
-## 2. 方式 B：systemd（裸机）
+## 3. 方式 B：systemd（裸机）
 
 ```bash
 # 1) 编译（可在任意机器交叉编译，纯 Go 无 cgo）
@@ -57,7 +85,7 @@ sudo systemctl enable --now sub2api-licenseserver
 curl -s http://127.0.0.1:8090/healthz
 ```
 
-## 3. 对外暴露（必须走 TLS）
+## 4. 对外暴露（必须走 TLS）
 
 网关配置里 `license.server_url` 是 `https://`，所以需要反代。
 
@@ -105,7 +133,7 @@ server {
 > **不要**暴露到公网。需要用 curl 时走 SSH 隧道：
 > `ssh -L 8090:127.0.0.1:8090 user@license-host`。
 
-## 4. 签发第一张授权
+## 5. 签发第一张授权
 
 ```bash
 # 在客户机器上取机器码
@@ -132,7 +160,7 @@ license:
   state_file: data/license-state.json
 ```
 
-## 5. 日常运维
+## 6. 日常运维
 
 ```bash
 # 列表（含 revoked 状态与备注）
@@ -155,7 +183,7 @@ docker cp sub2api-licenseserver:/data/licenses.json ./licenses-$(date +%F).json
 授权变更会在客户端下一次心跳（最迟 1 小时）生效；吊销后客户端立即禁用网关，
 续期后客户端自动恢复。
 
-## 6. 故障排查
+## 7. 故障排查
 
 | 现象 | 排查 |
 |---|---|

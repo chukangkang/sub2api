@@ -1,0 +1,318 @@
+# Sub2API 网关部署（fork 版）
+
+> 本文档覆盖 `chukangkang/sub2api` fork 的网关本体部署，包含远程授权（license）集成。
+> 授权服务端部署见 [`licenseserver/README.md`](licenseserver/README.md)，
+> 客户端协议与配置详解见 [`../docs/REMOTE_LICENSE.md`](../docs/REMOTE_LICENSE.md)。
+
+## 0. 拉取代码
+
+```bash
+git clone -b anthropic-api-style-v0.2.28 https://github.com/chukangkang/sub2api.git
+cd sub2api
+```
+
+验证关键文件：
+
+```bash
+ls Dockerfile                        # 多阶段构建（前端 + 后端）
+ls deploy/docker-compose.local.yml   # Compose 编排
+ls backend/scripts/build-linux.sh    # 二进制构建脚本
+```
+
+## 1. 前置
+
+| 项 | 要求 |
+|---|---|
+| 系统 | Linux amd64/arm64（Docker 方式）或 macOS（Apple container） |
+| 依赖 | Docker 24+ / Compose v2（Docker 方式）；Go 1.27+（二进制方式） |
+| 端口 | 默认 `8080`（管理面板 + API 网关共用） |
+| 数据库 | PostgreSQL 15+（Compose 自带，无需另装） |
+| 缓存 | Redis 7+（Compose 自带，无需另装） |
+| 磁盘 | ≥ 5 GB（镜像 + 数据） |
+
+## 2. 方式 A：Docker Compose（推荐）
+
+### 2.1 构建镜像
+
+fork 版不在 Docker Hub 上，需从源码构建：
+
+```bash
+# 在仓库根目录执行
+docker build -t sub2api:local -f Dockerfile .
+```
+
+首次构建约 5–10 分钟（前端 pnpm + 后端 Go 交叉编译）。
+
+### 2.2 初始化配置
+
+```bash
+cd deploy
+cp .env.example .env
+chmod 600 .env
+```
+
+编辑 `.env`，至少填写以下必填项：
+
+```bash
+# 生成密钥
+openssl rand -hex 32   # → 填入 JWT_SECRET
+openssl rand -hex 32   # → 填入 TOTP_ENCRYPTION_KEY
+openssl rand -hex 16   # → 填入 POSTGRES_PASSWORD
+```
+
+```dotenv
+# .env 关键项
+POSTGRES_PASSWORD=<生成的密码>
+JWT_SECRET=<生成的密钥>
+TOTP_ENCRYPTION_KEY=<生成的密钥>
+SERVER_PORT=8080
+BIND_HOST=0.0.0.0
+TZ=Asia/Shanghai
+```
+
+### 2.3 挂载自定义 config.yaml（接入 license）
+
+Compose 默认自动生成 `config.yaml`。若要接入远程授权，需挂载自定义配置：
+
+```bash
+# 从模板生成
+cp config.example.yaml config.yaml
+```
+
+编辑 `config.yaml` 的 `license` 段：
+
+```yaml
+license:
+  server_url: "https://license.your-domain.com"
+  key: "lic_xxxxxxxxxxxxxxxx"
+  check_interval_seconds: 3600
+  grace_period_seconds: 7200
+  timeout_seconds: 15
+  state_file: "{{DATA_DIR}}/license-state.json"
+```
+
+然后在 `docker-compose.local.yml` 中取消注释 config.yaml 挂载行：
+
+```yaml
+volumes:
+  - ./data:/app/data:Z
+  - ./config.yaml:/app/data/config.yaml:ro   # ← 取消注释
+```
+
+> 不挂载 config.yaml 时，`license.server_url` 默认为空，网关不受授权限制。
+
+### 2.4 启动
+
+```bash
+mkdir -p data postgres_data redis_data
+docker compose -f docker-compose.local.yml up -d
+```
+
+### 2.5 验证
+
+```bash
+# 健康检查
+curl -s http://127.0.0.1:8080/health
+# → {"status":"ok"}
+
+# 查看日志（首次启动含 DB migration，约 10–30s）
+docker compose -f docker-compose.local.yml logs -f sub2api
+
+# 浏览器访问管理面板
+# http://<服务器IP>:8080
+```
+
+首次启动会自动创建管理员账户（若 `.env` 配了 `ADMIN_EMAIL`/`ADMIN_PASSWORD`），
+否则在 Web UI 引导页设置。
+
+## 3. 方式 B：二进制 + systemd（裸机）
+
+适合已有 PostgreSQL / Redis 的生产服务器。
+
+### 3.1 编译
+
+```bash
+# WSL 或 Linux（脚本自带 Go 环境自检）
+wsl -e bash /mnt/e/sd/sub2api/backend/scripts/build-linux.sh
+# 产物：backend/bin/sub2api（ELF，~117 MB，embed 前端）
+```
+
+或手动交叉编译（任意机器）：
+
+```bash
+cd backend
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -tags=embed -trimpath -ldflags="-s -w" -o sub2api ./cmd/server
+```
+
+### 3.2 安装
+
+```bash
+sudo useradd -r -s /sbin/nologin sub2api
+sudo mkdir -p /opt/sub2api /var/lib/sub2api
+sudo install -m 0755 sub2api /opt/sub2api/
+sudo chown -R sub2api:sub2api /var/lib/sub2api
+
+# 配置文件
+sudo cp deploy/config.example.yaml /opt/sub2api/config.yaml
+sudo chown sub2api:sub2api /opt/sub2api/config.yaml
+# 按需编辑 /opt/sub2api/config.yaml（database、redis、license 等）
+```
+
+### 3.3 服务
+
+```bash
+sudo cp deploy/sub2api.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sub2api
+systemctl status sub2api
+curl -s http://127.0.0.1:8080/health
+```
+
+## 4. 接入远程授权
+
+前提：授权服务端已部署（见 [`licenseserver/README.md`](licenseserver/README.md)）。
+
+### 4.1 获取机器码
+
+```bash
+# 在网关所在机器上执行
+/opt/sub2api/sub2api -machine-code
+# → mc1.a3f2b8c9...（64 位 hex）
+```
+
+Docker 方式：
+
+```bash
+docker compose -f docker-compose.local.yml run --rm sub2api /app/sub2api -machine-code
+```
+
+### 4.2 签发授权
+
+在授权服务端上（SSH 隧道或本机）：
+
+```bash
+curl -s -X POST http://127.0.0.1:8090/api/v1/admin/licenses \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"machine_code":"mc1.a3f2b8c9...","expires_at":"2027-12-31T00:00:00Z","note":"生产网关"}'
+# → {"license_key":"lic_abc123...", ...}
+```
+
+### 4.3 配置网关
+
+在 `config.yaml` 中填入：
+
+```yaml
+license:
+  server_url: "https://license.your-domain.com"
+  key: "lic_abc123..."
+  check_interval_seconds: 3600
+  grace_period_seconds: 7200
+```
+
+重启网关生效：
+
+```bash
+# Docker
+docker compose -f docker-compose.local.yml restart sub2api
+
+# systemd
+sudo systemctl restart sub2api
+```
+
+### 4.4 验证授权状态
+
+```bash
+# 查看日志中的 license 相关信息
+docker compose -f docker-compose.local.yml logs sub2api 2>&1 | grep -i license
+# 或
+journalctl -u sub2api --no-pager | grep -i license
+```
+
+正常输出类似：
+
+```
+INFO license verified key=lic_abc123... expires=2027-12-31T00:00:00Z
+```
+
+## 5. 反向代理（生产必做）
+
+网关默认监听 HTTP，生产环境必须走 TLS。参考 [`EDGE_SECURITY.md`](EDGE_SECURITY.md)。
+
+**Caddy** 示例：
+
+```caddyfile
+api.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+**Nginx** 示例：
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name api.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/api.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.example.com/privkey.pem;
+
+    client_max_body_size 256m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+## 6. 日常运维
+
+```bash
+# 查看状态
+docker compose -f docker-compose.local.yml ps
+
+# 查看日志
+docker compose -f docker-compose.local.yml logs -f sub2api
+
+# 升级（重新构建镜像后）
+docker build -t sub2api:local -f Dockerfile .
+docker compose -f docker-compose.local.yml up -d sub2api
+
+# 备份（Docker 方式）
+tar czf sub2api-backup-$(date +%F).tar.gz deploy/data deploy/postgres_data deploy/redis_data
+
+# 备份（二进制方式）
+tar czf sub2api-backup-$(date +%F).tar.gz /opt/sub2api /var/lib/sub2api
+# 别忘了 pg_dump 数据库
+```
+
+## 7. 故障排查
+
+| 现象 | 排查 |
+|---|---|
+| 容器反复重启 | `docker compose logs sub2api`，常见：`POSTGRES_PASSWORD` 未设、端口占用 |
+| 首次启动卡在 migration | 正常，PG 冷启动 + migration 约 10–30s；超时看 `SETUP_MIGRATION_TIMEOUT_SECONDS` |
+| 登录后立刻退出 | `JWT_SECRET` 未固定（每次重启随机生成），在 `.env` 设固定值 |
+| 2FA 扫码后无法登录 | `TOTP_ENCRYPTION_KEY` 未固定，同上 |
+| 网关 503 + `license_grace_expired` | 授权服务端不可达超过宽限期；检查 `server_url` 网络连通性与证书 |
+| 网关 503 + `license_never_verified` | 首次校验未成功；检查 `key` 是否正确、`server_url` 是否可达 |
+| 前端白屏 | 确认镜像是从 fork 构建的（含前端 embed），非上游 `weishaw/sub2api` 镜像 |
+| 内存持续增长 | 检查 `GATEWAY_MAX_IDLE_CONNS` 等连接池参数是否过大 |
+
+## 8. 与上游的区别
+
+| 项 | 上游 `Wei-Shaw/sub2api` | 本 fork `chukangkang/sub2api` |
+|---|---|---|
+| 镜像来源 | Docker Hub `weishaw/sub2api:latest` | 需从源码 `docker build` |
+| 授权机制 | 无 | 远程授权（`license.*` 配置 + licenseserver） |
+| Anthropic 对齐 | 基础 | `/v1/messages` 完整官方对齐（校验、签名、错误类型） |
+| 分支 | `main` | `anthropic-api-style-v0.2.28` |
