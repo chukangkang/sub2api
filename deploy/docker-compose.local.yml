@@ -29,6 +29,9 @@ services:
     # 若已推到私有 registry，可用 SUB2API_IMAGE 覆盖。
     image: ${SUB2API_IMAGE:-sub2api:local}
     container_name: sub2api
+    # 机器身份需固定：hostname 显式指定，勿依赖默认随机容器名。
+    # 详见 DEPLOY_GATEWAY_CN.md §4.1（生成机器码与运行时须三项一致）。
+    hostname: sub2api
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -41,6 +44,9 @@ services:
     volumes:
       # Local directory mapping for easy migration
       - ./data:/app/data:Z
+      # 机器身份：挂载宿主 machine-id（容器内默认没有 /etc/machine-id）。
+      # 若宿主机无此文件，可自建稳定文件并改为 /opt/sub2api-machine-id:/etc/machine-id:ro
+      - /etc/machine-id:/etc/machine-id:ro
       # Optional: Mount custom config.yaml (uncomment and create the file first)
       # Copy config.example.yaml to config.yaml, modify it, then uncomment:
       # - ./config.yaml:/app/data/config.yaml
@@ -131,6 +137,9 @@ services:
       - LICENSE_KEY=${LICENSE_KEY:-}
       - LICENSE_CHECK_INTERVAL_SECONDS=${LICENSE_CHECK_INTERVAL_SECONDS:-3600}
       - LICENSE_GRACE_PERIOD_SECONDS=${LICENSE_GRACE_PERIOD_SECONDS:-7200}
+      # 机器身份（配合上方 hostname + /etc/machine-id 挂载）：
+      # 取值须与生成机器码时一致，否则 machine_mismatch。详见 §4.1。
+      - SUB2API_DMI_PRODUCT_UUID=${SUB2API_DMI_PRODUCT_UUID:-}
 
       # =======================================================================
       # Timezone Configuration
