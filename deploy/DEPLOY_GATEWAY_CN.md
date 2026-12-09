@@ -32,16 +32,42 @@ ls backend/scripts/build-linux.sh    # 二进制构建脚本
 
 ## 2. 方式 A：Docker Compose（推荐）
 
-### 2.1 构建镜像
+### 2.1 本地打包镜像
 
-fork 版不在 Docker Hub 上，需从源码构建：
+fork 版不在 Docker Hub 上，需从源码构建。`Dockerfile` 是多阶段构建
+（前端 pnpm → 后端 Go 交叉编译 → Alpine 运行时），**必须在仓库根目录执行**：
 
 ```bash
-# 在仓库根目录执行
+cd /path/to/sub2api          # 仓库根目录（含 Dockerfile、frontend/、backend/）
 docker build -t sub2api:local -f Dockerfile .
 ```
 
+常用选项：
+
+```bash
+# 手动指定版本号（默认自动读 backend/scripts/resolve-version.sh → 0.2.28）
+docker build -t sub2api:local --build-arg VERSION=0.2.28 -f Dockerfile .
+
+# ARM 机器（Apple Silicon 等）
+docker build --platform linux/arm64 -t sub2api:local-arm -f Dockerfile .
+
+# 国内网络加速（GOPROXY 已是 goproxy.cn 默认值，一般无需再加）
+docker build --build-arg GOPROXY=https://goproxy.cn,direct -t sub2api:local -f Dockerfile .
+```
+
 首次构建约 5–10 分钟（前端 pnpm + 后端 Go 交叉编译）。
+
+验证镜像：
+
+```bash
+docker images sub2api
+docker run --rm sub2api:local /app/sub2api -version   # 应打印 0.2.28
+docker run --rm sub2api:local /app/sub2api -machine-code   # 取机器码（见 §4.1）
+```
+
+> 镜像名 `sub2api:local` 与 `docker-compose.yml` / `docker-compose.local.yml` 里的
+> `${SUB2API_IMAGE:-sub2api:local}` 默认值一致，**无需改 compose**。
+> 若推到私有 registry，在 `.env` 设 `SUB2API_IMAGE=registry/your/sub2api:tag` 覆盖即可。
 
 ### 2.2 初始化配置
 
@@ -51,18 +77,48 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-编辑 `.env`，至少填写以下必填项：
+先生成密钥：
 
 ```bash
-# 生成密钥
-openssl rand -hex 32   # → 填入 JWT_SECRET
-openssl rand -hex 32   # → 填入 TOTP_ENCRYPTION_KEY
-openssl rand -hex 16   # → 填入 POSTGRES_PASSWORD
+openssl rand -hex 32   # → JWT_SECRET
+openssl rand -hex 32   # → TOTP_ENCRYPTION_KEY
+openssl rand -hex 16   # → 数据库密码
 ```
 
+根据数据库来源二选一：
+
+#### 内置数据库（`docker-compose.local.yml`，推荐单机起步）
+
+compose 自带 PostgreSQL + Redis 容器，`.env` 填：
+
 ```dotenv
-# .env 关键项
 POSTGRES_PASSWORD=<生成的密码>
+JWT_SECRET=<生成的密钥>
+TOTP_ENCRYPTION_KEY=<生成的密钥>
+SERVER_PORT=8080
+BIND_HOST=0.0.0.0
+TZ=Asia/Shanghai
+```
+
+#### 外部数据库（`docker-compose.yml` 精简版 / `standalone.yml`）
+
+compose 不自带 PG/Redis，连接地址必须显式给出。库/缓存在宿主机时
+`HOST` 填 `host.docker.internal`（compose 已映射到本机 loopback）；远程库填 IP/域名：
+
+```dotenv
+# 外部 PostgreSQL（必填）
+DATABASE_HOST=host.docker.internal
+DATABASE_PORT=5432
+DATABASE_USER=sub2api
+DATABASE_PASSWORD=<你的PG密码>
+DATABASE_DBNAME=sub2api
+
+# 外部 Redis（必填）
+REDIS_HOST=host.docker.internal
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# 通用密钥（必填）
 JWT_SECRET=<生成的密钥>
 TOTP_ENCRYPTION_KEY=<生成的密钥>
 SERVER_PORT=8080
@@ -92,12 +148,25 @@ LICENSE_KEY=lic_xxxxxxxxxxxxxxxx
 
 ### 2.4 启动
 
+**内置数据库**（`docker-compose.local.yml`）：
+
 ```bash
+cd deploy
 mkdir -p data postgres_data redis_data
 docker compose -f docker-compose.local.yml up -d
 ```
 
+**外部数据库**（`docker-compose.yml` 精简版）：
+
+```bash
+cd deploy
+docker compose -f docker-compose.yml up -d
+```
+
 ### 2.5 验证
+
+> 下面命令里的 `-f <compose文件>` 换成你实际用的那个
+> （`docker-compose.local.yml` 或 `docker-compose.yml`）。
 
 ```bash
 # 健康检查
@@ -170,10 +239,10 @@ curl -s http://127.0.0.1:8080/health
 # → mc1.a3f2b8c9...（64 位 hex）
 ```
 
-Docker 方式：
+Docker 方式（直接用本地镜像，不依赖 compose）：
 
 ```bash
-docker compose -f docker-compose.local.yml run --rm sub2api /app/sub2api -machine-code
+docker run --rm sub2api:local /app/sub2api -machine-code
 ```
 
 ### 4.2 签发授权
