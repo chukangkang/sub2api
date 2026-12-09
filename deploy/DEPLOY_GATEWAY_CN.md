@@ -233,17 +233,55 @@ curl -s http://127.0.0.1:8080/health
 
 ### 4.1 获取机器码
 
+机器码 = `sha256(hostname + machine-id + product-uuid)`，**三项缺一即报错**。
+其中：
+
+- `hostname`：进程看到的 hostname；
+- `machine-id`：读自 `/etc/machine-id`（或 `/var/lib/dbus/machine-id`），**只能来自文件**，无 env 覆盖；
+- `product-uuid`：优先读 env `SUB2API_DMI_PRODUCT_UUID`，否则读 `/sys/class/dmi/id/product_uuid`。
+
+**二进制方式**（直接在宿主机跑，三项天然齐全）：
+
 ```bash
 # 在网关所在机器上执行
 /opt/sub2api/sub2api -machine-code
 # → mc1.a3f2b8c9...（64 位 hex）
 ```
 
-Docker 方式（直接用本地镜像，不依赖 compose）：
+**Docker 方式**：容器里默认**没有** `/etc/machine-id`，也读不到 sysfs 的
+`product_uuid`，裸跑会报 `required machine identity is unavailable:
+machine-id, product-uuid`。必须把三项**显式固定**，并且**生成机器码与运行时
+保持一致**（网关每次校验 license 都会用同样三项重算，不一致会 `machine_mismatch`）：
 
 ```bash
-docker run --rm sub2api:local /app/sub2api -machine-code
+# 取宿主的 product-uuid 作为稳定值（也可换成任意固定字符串）
+HOST_PU=$(cat /sys/class/dmi/id/product_uuid)
+
+docker run --rm \
+  --hostname sub2api \
+  -e SUB2API_DMI_PRODUCT_UUID="$HOST_PU" \
+  -v /etc/machine-id:/etc/machine-id:ro \
+  sub2api:local /app/sub2api -machine-code
+# → mc1.<64 hex>
 ```
+
+> 若宿主机没有 `/etc/machine-id`，可自行造一个稳定文件挂入，例如
+> `printf 'sub2api-prod-01' > /opt/sub2api-machine-id`，然后把下面两处挂载都改成
+> `/opt/sub2api-machine-id:/etc/machine-id:ro`——关键是**生成与运行挂同一个文件**。
+
+**运行时（compose）必须用一模一样的三项**。在 `deploy/docker-compose.yml` 的
+`sub2api` 服务里确保存在以下三处（本仓库模板已内置）：
+
+```yaml
+    hostname: sub2api                          # 显式固定，勿依赖默认随机名
+    environment:
+      - SUB2API_DMI_PRODUCT_UUID=${SUB2API_DMI_PRODUCT_UUID:-}   # 与生成时同值
+    volumes:
+      - sub2api_data:/app/data
+      - /etc/machine-id:/etc/machine-id:ro     # 挂载宿主 machine-id
+```
+
+并在 `deploy/.env` 里写入与生成时相同的 `SUB2API_DMI_PRODUCT_UUID`。
 
 ### 4.2 签发授权
 
