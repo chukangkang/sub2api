@@ -70,36 +70,25 @@ BIND_HOST=0.0.0.0
 TZ=Asia/Shanghai
 ```
 
-### 2.3 挂载自定义 config.yaml（接入 license）
+### 2.3 接入远程授权（可选）
 
-Compose 默认自动生成 `config.yaml`。若要接入远程授权，需挂载自定义配置：
+`docker-compose.local.yml` 已内置 license 环境变量，**默认留空 = 不启用授权**（与上游行为一致）。
+要接入远程授权，在 `.env` 里填两项即可，无需挂载 config.yaml：
 
-```bash
-# 从模板生成
-cp config.example.yaml config.yaml
+```dotenv
+# .env
+LICENSE_SERVER_URL=https://license.your-domain.com
+LICENSE_KEY=lic_xxxxxxxxxxxxxxxx
+# 以下为可选，默认 3600 / 7200
+# LICENSE_CHECK_INTERVAL_SECONDS=3600
+# LICENSE_GRACE_PERIOD_SECONDS=7200
 ```
 
-编辑 `config.yaml` 的 `license` 段：
-
-```yaml
-license:
-  server_url: "https://license.your-domain.com"
-  key: "lic_xxxxxxxxxxxxxxxx"
-  check_interval_seconds: 3600
-  grace_period_seconds: 7200
-  timeout_seconds: 15
-  state_file: "{{DATA_DIR}}/license-state.json"
-```
-
-然后在 `docker-compose.local.yml` 中取消注释 config.yaml 挂载行：
-
-```yaml
-volumes:
-  - ./data:/app/data:Z
-  - ./config.yaml:/app/data/config.yaml:ro   # ← 取消注释
-```
-
-> 不挂载 config.yaml 时，`license.server_url` 默认为空，网关不受授权限制。
+> 不想启用授权就把这两行留空（或不写），网关不受限制。
+>
+> 备选：也可挂载自定义 `config.yaml`（`cp config.example.yaml config.yaml` 后编辑
+> `license:` 段，并在 compose 中取消注释 `./config.yaml:/app/data/config.yaml:ro`）。
+> 环境变量优先级高于 config.yaml 同名键。
 
 ### 2.4 启动
 
@@ -201,7 +190,14 @@ curl -s -X POST http://127.0.0.1:8090/api/v1/admin/licenses \
 
 ### 4.3 配置网关
 
-在 `config.yaml` 中填入：
+**Docker 方式**：在 `deploy/.env` 填入（见 §2.3），无需改 config.yaml：
+
+```dotenv
+LICENSE_SERVER_URL=https://license.your-domain.com
+LICENSE_KEY=lic_abc123...
+```
+
+**二进制方式**：在 `/opt/sub2api/config.yaml` 的 `license` 段填入：
 
 ```yaml
 license:

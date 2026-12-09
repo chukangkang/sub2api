@@ -24,7 +24,10 @@ services:
   # Sub2API Application
   # ===========================================================================
   sub2api:
-    image: weishaw/sub2api:latest
+    # fork 版不在 Docker Hub，默认用本地构建的镜像：
+    #   docker build -t sub2api:local -f Dockerfile .
+    # 若已推到私有 registry，可用 SUB2API_IMAGE 覆盖。
+    image: ${SUB2API_IMAGE:-sub2api:local}
     container_name: sub2api
     restart: unless-stopped
     security_opt:
@@ -117,6 +120,17 @@ services:
       # with 2FA).
       # Generate a secure key: openssl rand -hex 32
       - TOTP_ENCRYPTION_KEY=${TOTP_ENCRYPTION_KEY:-}
+
+      # =======================================================================
+      # Remote License (fork 特性，可选)
+      # 远程授权：server_url / key 留空则网关不受限制（与上游行为一致）。
+      # 配置后按 check_interval 回连授权服务，超过 grace_period 拿不到即关闭
+      # API 转发（管理面板保留）。详见 docs/REMOTE_LICENSE.md。
+      # =======================================================================
+      - LICENSE_SERVER_URL=${LICENSE_SERVER_URL:-}
+      - LICENSE_KEY=${LICENSE_KEY:-}
+      - LICENSE_CHECK_INTERVAL_SECONDS=${LICENSE_CHECK_INTERVAL_SECONDS:-3600}
+      - LICENSE_GRACE_PERIOD_SECONDS=${LICENSE_GRACE_PERIOD_SECONDS:-7200}
 
       # =======================================================================
       # Timezone Configuration
