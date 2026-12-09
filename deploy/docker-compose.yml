@@ -16,7 +16,10 @@ services:
   # Sub2API Application
   # ===========================================================================
   sub2api:
-    image: weishaw/sub2api:latest
+    # fork 版不在 Docker Hub，默认用本地构建的镜像：
+    #   docker build -t sub2api:local -f Dockerfile .
+    # 若已推到私有 registry，可用 SUB2API_IMAGE 覆盖。
+    image: ${SUB2API_IMAGE:-sub2api:local}
     container_name: sub2api
     restart: unless-stopped
     security_opt:
@@ -116,6 +119,17 @@ services:
       - TOTP_ENCRYPTION_KEY=${TOTP_ENCRYPTION_KEY:-}
 
       # =======================================================================
+      # Remote License (fork 特性，可选)
+      # 远程授权：server_url / key 留空则网关不受限制（与上游行为一致）。
+      # 配置后按 check_interval 回连授权服务，超过 grace_period 拿不到即关闭
+      # API 转发（管理面板保留）。详见 docs/REMOTE_LICENSE.md。
+      # =======================================================================
+      - LICENSE_SERVER_URL=${LICENSE_SERVER_URL:-}
+      - LICENSE_KEY=${LICENSE_KEY:-}
+      - LICENSE_CHECK_INTERVAL_SECONDS=${LICENSE_CHECK_INTERVAL_SECONDS:-3600}
+      - LICENSE_GRACE_PERIOD_SECONDS=${LICENSE_GRACE_PERIOD_SECONDS:-7200}
+
+      # =======================================================================
       # Timezone Configuration
       # This affects ALL time operations in the application:
       # - Database timestamps
@@ -208,11 +222,7 @@ services:
       - GATEWAY_IMAGE_CONCURRENCY_OVERFLOW_MODE=${GATEWAY_IMAGE_CONCURRENCY_OVERFLOW_MODE:-reject}
       - GATEWAY_IMAGE_CONCURRENCY_WAIT_TIMEOUT_SECONDS=${GATEWAY_IMAGE_CONCURRENCY_WAIT_TIMEOUT_SECONDS:-30}
       - GATEWAY_IMAGE_CONCURRENCY_MAX_WAITING_REQUESTS=${GATEWAY_IMAGE_CONCURRENCY_MAX_WAITING_REQUESTS:-100}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+
     networks:
       - sub2api-network
     healthcheck:
@@ -234,100 +244,16 @@ services:
       # grace period keeps Compose from declaring it unhealthy during bootstrap.
       start_period: 120s
 
-  # ===========================================================================
-  # PostgreSQL Database
-  # ===========================================================================
-  postgres:
-    image: postgres:18-alpine
-    container_name: sub2api-postgres
-    restart: unless-stopped
-    ulimits:
-      nofile:
-        soft: 100000
-        hard: 100000
-    # Pass the tuning values documented in .env.example to postgres. The
-    # fallbacks are the postgres:18 stock defaults, so nothing changes when
-    # the variables are not set.
-    command: >
-      postgres
-      -c max_connections=${POSTGRES_MAX_CONNECTIONS:-100}
-      -c shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
-      -c effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-4GB}
-      -c maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-64MB}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    environment:
-      # postgres:18-alpine 默认 PGDATA=/var/lib/postgresql/18/docker（位于镜像声明的匿名卷 /var/lib/postgresql 内）。
-      # 若不显式设置 PGDATA，则即使挂载了 postgres_data 到 /var/lib/postgresql/data，数据也不会落盘到该命名卷，
-      # docker compose down/up 后会触发 initdb 重新初始化，导致用户/密码等数据丢失。
-      - PGDATA=/var/lib/postgresql/data
-      - POSTGRES_USER=${POSTGRES_USER:-sub2api}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      - POSTGRES_DB=${POSTGRES_DB:-sub2api}
-      - TZ=${TZ:-Asia/Shanghai}
-    networks:
-      - sub2api-network
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-sub2api} -d ${POSTGRES_DB:-sub2api} && psql -U ${POSTGRES_USER:-sub2api} -d ${POSTGRES_DB:-sub2api} -Atqc 'SELECT 1' >/dev/null",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 18
-      start_period: 60s
-    # 注意：不暴露端口到宿主机，应用通过内部网络连接
-    # 如需调试，可临时添加：ports: ["127.0.0.1:5433:5432"]
 
-  # ===========================================================================
-  # Redis Cache
-  # ===========================================================================
-  redis:
-    image: redis:8-alpine
-    container_name: sub2api-redis
-    restart: unless-stopped
-    ulimits:
-      nofile:
-        soft: 100000
-        hard: 100000
-    volumes:
-      - redis_data:/data
-    command:
-      - redis-server
-      - --save
-      - "60"
-      - "1"
-      - --appendonly
-      - "yes"
-      - --appendfsync
-      - everysec
-      - --requirepass
-      - ${REDIS_PASSWORD:-}
-    environment:
-      - TZ=${TZ:-Asia/Shanghai}
-      # REDISCLI_AUTH is used by redis-cli for authentication (safer than -a flag)
-      - REDISCLI_AUTH=${REDIS_PASSWORD:-}
-    networks:
-      - sub2api-network
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 5s
-    # 注意：不暴露端口到宿主机，应用通过内部网络连接
-    # 如需调试，可临时添加：ports: ["127.0.0.1:6379:6379"]
+
+
 # =============================================================================
 # Volumes
 # =============================================================================
 volumes:
   sub2api_data:
     driver: local
-  postgres_data:
-    driver: local
-  redis_data:
-    driver: local
+
 
 # =============================================================================
 # Networks
