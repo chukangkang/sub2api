@@ -79,7 +79,7 @@ func TestAlphaSearchBadRequestFailover(t *testing.T) {
 			gateway := service.NewOpenAIGatewayService(repo, usage, nil, nil, nil, nil, nil, cfg,
 				nil, nil, service.NewBillingService(cfg, nil), service.NewRateLimitService(repo, nil, cfg, nil, nil), billing, upstream,
 				&service.DeferredService{}, nil, nil, nil, nil, nil, nil, nil)
-			h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing, &service.APIKeyService{}, nil, nil, nil, nil, cfg)
+			h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing, &service.APIKeyService{}, nil, nil, nil, nil, cfg, nil)
 			h.maxAccountSwitches = tc.maxSwitches
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
