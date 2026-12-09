@@ -2,7 +2,7 @@
 
 > 适用对象：`chukangkang/sub2api`（fork）相对上游 `Wei-Shaw/sub2api` 的自有功能分支。
 > 本文档描述如何在上游持续更新时，低成本地把自有功能同步到新版本基线上。
-> 最后更新：2026-11-30
+> 最后更新：2026-12-09
 
 ## 1. 仓库与远程布局
 
@@ -19,14 +19,15 @@
 | `anthropic-api-style-v0.2.4` | 0.2.4（分叉点 `bdb42e2`） | **存档分支**，不再更新，仅作移植来源参照 |
 | `anthropic-api-style-v0.2.8` | 上游 v0.2.8 | **存档分支**（2026-10-19 起），仅作移植来源参照 |
 | `anthropic-api-style-v0.2.17` | 上游 v0.2.17 | **存档分支**（2026-11-30 起），仅作移植来源参照 |
-| `anthropic-api-style-v0.2.26` | 上游最新 main（v0.2.26） | **活跃功能分支**，承载全部自有功能 |
+| `anthropic-api-style-v0.2.26` | 上游 v0.2.26 | **存档分支**（2026-12-09 起），仅作移植来源参照 |
+| `anthropic-api-style-v0.2.28` | 上游最新 main（v0.2.28） | **活跃功能分支**，承载全部自有功能 |
 
 ### 分支命名约定
 
 `anthropic-api-style-v<基础版本号>`，后缀是该分支所基于的上游版本（不是下一个发布版本）。
 例：基于 v0.2.8 的 main → `anthropic-api-style-v0.2.8`；上游出 v0.2.9 后 rebase 到位即改名为 `anthropic-api-style-v0.2.9`（`git branch -m` + 推新删旧）。
 
-## 2. 自有功能清单（当前在 v0.2.26 分支上）
+## 2. 自有功能清单（当前在 v0.2.28 分支上）
 
 | 功能 | 主要文件 | 备注 |
 |---|---|---|
@@ -50,13 +51,13 @@ git push origin main
 ### 3.2 功能分支 rebase
 
 ```powershell
-git checkout anthropic-api-style-v0.2.26
+git checkout anthropic-api-style-v0.2.28
 git rebase main
 ```
 
-> 若 rebase 后上游 VERSION 已升版（如 0.2.26 → 0.2.27），顺手改名：
-> `git branch -m anthropic-api-style-v0.2.26 anthropic-api-style-v0.2.27`，
-> `git push -u origin anthropic-api-style-v0.2.27 && git push origin --delete anthropic-api-style-v0.2.26`
+> 若 rebase 后上游 VERSION 已升版（如 0.2.28 → 0.2.29），顺手改名：
+> `git branch -m anthropic-api-style-v0.2.28 anthropic-api-style-v0.2.29`，
+> `git push -u origin anthropic-api-style-v0.2.29 && git push origin --delete anthropic-api-style-v0.2.28`
 
 预期冲突点（按概率排序）：
 
@@ -91,7 +92,7 @@ go test -tags unit ./internal/service/ -count=1
 ### 3.4 推送
 
 ```powershell
-git push --force-with-lease origin anthropic-api-style-v0.2.26
+git push --force-with-lease origin anthropic-api-style-v0.2.28
 ```
 
 rebase 改写历史，必须强推；用 `--force-with-lease` 防覆盖他人提交。
@@ -105,6 +106,16 @@ rebase 改写历史，必须强推；用 `--force-with-lease` 防覆盖他人提
 > - 分组应用净 diff（`git diff b0a02a330..<旧分支> -- <文件集>` + `git apply -3`）：license（`main.go`）、Anthropic 对齐（`backend/internal` + wire）、杂项（`.gitignore`、`frontend/package.json`、`backend/scripts/build-linux.*`、本文档）。
 > - 实际冲突仅 3 文件：`gateway_handler.go`（上游把 body 读取错误处理抽成 `handleRequestBodyReadError`，保留上游）、`gateway_upstream_response.go`（上游新增 `writeGatewayErrorResponse` 统一出口，我方 error.type 归一改为在该出口传参 `NormalizeClaudeErrorType(...)`）、`openai_gateway_messages.go`（仅注释合并）、`.gitignore`（双方 allowlist 合并）。
 > - 注意：`git apply -3` 的 `ours` = 目标分支（main/上游），`theirs` = 旧功能分支。
+
+> 实战补充（2026-12-09，v0.2.26 → v0.2.28，走 §3.2 rebase）：
+> - 上游跨度 325 提交 / 585 文件，与本分支自有文件重叠 21 个；因本分支 2026-11-30 刚重建、自有提交仅 8 个且线性，判定 rebase 优于重建。
+> - rebase 前暂存区混入 643 个 main 残留文件（上次 checkout 切换带入），`git reset --hard HEAD` 清掉后再 rebase。
+> - 8 个自有提交中仅第 2 个（anthropic 对齐）有冲突，共 3 文件：
+>   - `gateway_handler.go`：上游把 count_tokens 选号重写为带排除集的池化循环（`SelectAccountForModelWithExclusions`），保留上游新结构 + 套用我方 `standardizeAnthropicNotFoundMessage` 包装。
+>   - `no_account_error.go`：上游新增 `RetryAfterSeconds` 字段，我方把注释措辞 `model_not_found`→`not_found_error`，两者都保留。
+>   - `wire_gen.go`：上游让 `ProvideGatewayHandler` 依赖 `openAIGatewayHandler`（须先定义它），我方给 `ProvideOpenAIGatewayHandler` 追加 `settingService`，取并集（保上游顺序 + 两方追加参数）。
+> - 上游 v0.2.27/v0.2.28 新增测试用旧 9 参 `NewOpenAIGatewayHandler`，补尾随 `, nil`（settingService）：`openai_alpha_search_test.go`、`gateway_composite_{cross_platform_dispatch,pool_attempt_policy,pool_policy}_test.go`、`gateway_models_pinned_test.go`（独立提交 `be89fc07b`）。
+> - 验证：WSL `go build ./...` + handler(70s)/routes(10s)/pkg-claude/service(293s) 四组 unit 全绿。
 
 ### 3.5 提 PR
 
