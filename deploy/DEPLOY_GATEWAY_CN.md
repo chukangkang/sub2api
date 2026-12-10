@@ -418,4 +418,5 @@ tar czf sub2api-backup-$(date +%F).tar.gz /opt/sub2api /var/lib/sub2api
 | 镜像来源 | Docker Hub `weishaw/sub2api:latest` | 需从源码 `docker build` |
 | 授权机制 | 无 | 远程授权（`license.*` 配置 + licenseserver） |
 | Anthropic 对齐 | 基础 | `/v1/messages` 完整官方对齐（校验、签名、错误类型） |
+| 角色体系 | admin / user 两级 | admin / **operator** / user 三级（操作员仅可管理账号、分组、IP） |
 | 分支 | `main` | `anthropic-api-style-v0.2.28` |
