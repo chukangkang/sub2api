@@ -212,8 +212,8 @@ func validateJWTForAdmin(
 		return false
 	}
 
-	// 检查管理员权限
-	if !user.IsAdmin() {
+	// 检查后台访问权限（管理员或操作员）
+	if !user.IsStaff() {
 		AbortWithError(c, 403, "FORBIDDEN", "Admin access required")
 		return false
 	}

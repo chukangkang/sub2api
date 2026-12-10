@@ -32,7 +32,7 @@
     <!-- Navigation -->
     <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
       <!-- Admin View: Admin menu first, then personal menu -->
-      <template v-if="isAdmin">
+      <template v-if="isStaff">
         <!-- Admin Section -->
         <div class="sidebar-section">
           <template v-for="item in adminNavItems" :key="item.path">
@@ -249,10 +249,12 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
+const isOperator = computed(() => authStore.isOperator)
+const isStaff = computed(() => authStore.isStaff)
 const sidebarNavRef = ref<HTMLElement | null>(null)
 const isDark = ref(document.documentElement.classList.contains('dark'))
 
-const homePath = computed(() => (isAdmin.value ? '/admin/dashboard' : '/dashboard'))
+const homePath = computed(() => authStore.staffHomePath)
 
 // Per-group expand/collapse overrides. A group with no entry follows the
 // automatic behavior (expanded while the active route is one of its children);
@@ -845,7 +847,17 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/audit-logs', label: t('nav.auditLogs'), icon: ShieldIcon, hideInSimpleMode: true }
   ]
 
-  const visible = applyFeatureFlags(baseItems)
+  // 操作员是精简角色：仅能看到账号管理、分组管理、IP（代理）管理三项，
+  // 其余后台功能（用户管理、系统设置、仪表盘等）对其隐藏。
+  const operatorPaths = new Set(['/admin/accounts', '/admin/groups', '/admin/proxies'])
+  const visible = applyFeatureFlags(baseItems).filter(item =>
+    isOperator.value ? operatorPaths.has(item.path) : true
+  )
+
+  // 操作员不展示个人区之外的附加项（API密钥/MCP/系统设置/自定义菜单）。
+  if (isOperator.value) {
+    return visible
+  }
 
   // 简单模式下，在系统设置前插入 API密钥
   if (authStore.isSimpleMode) {

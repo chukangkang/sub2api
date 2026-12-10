@@ -28,8 +28,9 @@
                 v-model="filters.role"
                 :options="[
                   { value: '', label: t('admin.users.allRoles') },
-                  { value: 'admin', label: t('admin.users.admin') },
-                  { value: 'user', label: t('admin.users.user') }
+                  { value: 'admin', label: t('admin.users.roles.admin') },
+                  { value: 'operator', label: t('admin.users.roles.operator') },
+                  { value: 'user', label: t('admin.users.roles.user') }
                 ]"
                 @change="applyFilter"
               />
@@ -621,9 +622,9 @@
                 <span class="text-xs">{{ t('common.edit') }}</span>
               </button>
 
-              <!-- Toggle Status Button (not for admin) -->
+              <!-- Toggle Status Button (not for admin/operator) -->
               <button
-                v-if="row.role !== 'admin'"
+                v-if="row.role !== 'admin' && row.role !== 'operator'"
                 @click="handleToggleStatus(row)"
                 :class="[
                   'flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors',
@@ -743,9 +744,9 @@
 
               <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
 
-              <!-- Delete (not for admin) -->
+              <!-- Delete (not for admin/operator) -->
               <button
-                v-if="user.role !== 'admin'"
+                v-if="user.role !== 'admin' && user.role !== 'operator'"
                 @click="handleDelete(user); closeActionMenu()"
                 class="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
               >

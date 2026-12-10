@@ -75,6 +75,16 @@ func (u *User) IsAdmin() bool {
 	return u.Role == RoleAdmin
 }
 
+// IsOperator 是否为操作员（可管理账号、分组、IP，但不能管理用户/系统设置）。
+func (u *User) IsOperator() bool {
+	return u.Role == RoleOperator
+}
+
+// IsStaff 是否为具备后台访问权的角色（管理员或操作员）。
+func (u *User) IsStaff() bool {
+	return u.Role == RoleAdmin || u.Role == RoleOperator
+}
+
 func (u *User) IsActive() bool {
 	return u.Status == StatusActive
 }

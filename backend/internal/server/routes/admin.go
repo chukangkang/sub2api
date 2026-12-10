@@ -32,6 +32,8 @@ func RegisterAdminRoutes(
 	admin.Use(middleware.AdminComplianceGuard(settingService))
 	// 受限密钥的账户操作走独立资源校验，普通管理员保持原处理器。
 	admin.Use(h.Admin.Account.ScopedAdminKeyAccounts)
+	// 除账号/分组/IP 管理外的后台功能仅管理员可访问；操作员走下方 adminOp 组。
+	admin.Use(middleware.AdminOnly())
 	{
 		// 部署与运营合规确认
 		registerAdminComplianceRoutes(admin, h)
@@ -41,12 +43,6 @@ func RegisterAdminRoutes(
 
 		// 用户管理
 		registerUserManagementRoutes(admin, h)
-
-		// 分组管理
-		registerGroupRoutes(admin, h)
-
-		// 账号管理
-		registerAccountRoutes(admin, h, stepUpAuth)
 
 		// 公告管理
 		registerAnnouncementRoutes(admin, h)
@@ -65,9 +61,6 @@ func RegisterAdminRoutes(
 
 		// 国产供应商（kimi/zhipu/deepseek）额度与余额
 		registerCNProviderRoutes(admin, h)
-
-		// 代理管理
-		registerProxyRoutes(admin, h, stepUpAuth)
 
 		// 卡密管理
 		registerRedeemCodeRoutes(admin, h)
@@ -132,6 +125,26 @@ func RegisterAdminRoutes(
 
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
+	}
+
+	// 操作员可访问的基础设施功能：账号管理、分组管理、IP（代理）管理。
+	// 共享同样的认证/限流/审计/合规中间件，但不施加 AdminOnly，
+	// 因此 operator 角色可进入这三块，其余后台功能对其返回 403。
+	adminOp := v1.Group("/admin")
+	adminOp.Use(gin.HandlerFunc(adminAuth))
+	adminOp.Use(panelRateLimiter.Global())
+	adminOp.Use(gin.HandlerFunc(auditLog))
+	// 操作员不承担部署合规确认（那是管理员的一次性义务），故不挂 AdminComplianceGuard。
+	adminOp.Use(h.Admin.Account.ScopedAdminKeyAccounts)
+	{
+		// 分组管理
+		registerGroupRoutes(adminOp, h)
+
+		// 账号管理
+		registerAccountRoutes(adminOp, h, stepUpAuth)
+
+		// IP（代理）管理
+		registerProxyRoutes(adminOp, h, stepUpAuth)
 	}
 }
 
@@ -362,6 +375,8 @@ func registerGroupRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 
 func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	accounts := admin.Group("/accounts")
+	// 账号管理已从管理员职责中剥离，仅操作员可访问。
+	accounts.Use(middleware.OperatorOnly())
 	{
 		accounts.GET("", h.Admin.Account.List)
 		accounts.GET("/upstream-billing-rates", h.Admin.Account.GetUpstreamBillingRates)
@@ -524,6 +539,8 @@ func registerCNProviderRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 
 func registerProxyRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	proxies := admin.Group("/proxies")
+	// IP（代理）管理已从管理员职责中剥离，仅操作员可访问。
+	proxies.Use(middleware.OperatorOnly())
 	{
 		proxies.GET("", h.Admin.Proxy.List)
 		proxies.GET("/all", h.Admin.Proxy.GetAll)

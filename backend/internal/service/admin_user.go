@@ -111,8 +111,8 @@ func normalizeUserRole(role, fallback string) (string, error) {
 	if role == "" {
 		return fallback, nil
 	}
-	if role != RoleAdmin && role != RoleUser {
-		return "", fmt.Errorf("invalid role: %q (must be %s or %s)", role, RoleAdmin, RoleUser)
+	if role != RoleAdmin && role != RoleOperator && role != RoleUser {
+		return "", fmt.Errorf("invalid role: %q (must be %s, %s or %s)", role, RoleAdmin, RoleOperator, RoleUser)
 	}
 	return role, nil
 }
@@ -225,8 +225,18 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	}
 
 	// Protect admin users: cannot disable admin accounts
-	if user.Role == "admin" && input.Status == "disabled" {
+	if user.Role == RoleAdmin && input.Status == "disabled" {
 		return nil, infraerrors.BadRequest("ADMIN_DISABLE_FORBIDDEN", "cannot disable admin user; change the role to user first")
+	}
+
+	// Protect operator users: admin cannot disable operator accounts
+	if user.Role == RoleOperator && input.Status == "disabled" {
+		return nil, infraerrors.BadRequest("OPERATOR_DISABLE_FORBIDDEN", "cannot disable operator user; change the role to user first")
+	}
+
+	// Protect operator users: admin cannot change operator password
+	if user.Role == RoleOperator && input.Password != "" {
+		return nil, infraerrors.BadRequest("OPERATOR_PASSWORD_CHANGE_FORBIDDEN", "cannot change operator password; change the role to user first")
 	}
 
 	oldConcurrency := user.Concurrency
@@ -377,8 +387,11 @@ func (s *adminServiceImpl) DeleteUser(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if user.Role == "admin" {
+	if user.Role == RoleAdmin {
 		return infraerrors.BadRequest("ADMIN_DELETE_FORBIDDEN", "cannot delete admin user; change the role to user first")
+	}
+	if user.Role == RoleOperator {
+		return infraerrors.BadRequest("OPERATOR_DELETE_FORBIDDEN", "cannot delete operator user; change the role to user first")
 	}
 
 	apiKeys, err := s.listUserAPIKeysForDeletion(ctx, id)

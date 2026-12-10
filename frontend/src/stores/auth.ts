@@ -96,6 +96,21 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value?.role === 'admin'
   })
 
+  const isOperator = computed(() => {
+    return user.value?.role === 'operator'
+  })
+
+  const isStaff = computed(() => {
+    return user.value?.role === 'admin' || user.value?.role === 'operator'
+  })
+
+  // 后台首页：管理员 → 仪表盘；操作员 → 分组管理（其仅有的后台入口之一）；普通用户 → 用户仪表盘。
+  const staffHomePath = computed(() => {
+    if (user.value?.role === 'admin') return '/admin/dashboard'
+    if (user.value?.role === 'operator') return '/admin/groups'
+    return '/dashboard'
+  })
+
   const isSimpleMode = computed(() => runMode.value === 'simple')
   const hasPendingAuthSession = computed(() => pendingAuthSession.value !== null)
 
@@ -498,6 +513,9 @@ export const useAuthStore = defineStore('auth', () => {
     // Computed
     isAuthenticated,
     isAdmin,
+    isOperator,
+    isStaff,
+    staffHomePath,
     isSimpleMode,
     hasPendingAuthSession,
 

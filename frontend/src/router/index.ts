@@ -906,11 +906,20 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
-  // Check admin requirement
-  if (requiresAdmin && !authStore.isAdmin) {
-    // User is authenticated but not admin, redirect to user dashboard
+  // Check admin requirement (admin or operator)
+  if (requiresAdmin && !authStore.isStaff) {
+    // User is authenticated but not staff, redirect to user dashboard
     next('/dashboard')
     return
+  }
+
+  // 操作员是精简角色：仅可访问账号/分组/IP 管理，其余后台路由一律拦回其首页。
+  if (requiresAdmin && authStore.isOperator) {
+    const operatorAllowed = ['/admin/accounts', '/admin/groups', '/admin/proxies']
+    if (!operatorAllowed.includes(to.path)) {
+      next(authStore.staffHomePath)
+      return
+    }
   }
 
   if (requiresAdmin && authStore.isAdmin) {

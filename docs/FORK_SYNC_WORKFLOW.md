@@ -33,7 +33,36 @@
 |---|---|---|
 | 远程授权 | `backend/internal/license/**`、`backend/internal/licenseserver/**`、`backend/internal/server/middleware/license_gate.go`、`backend/internal/server/{http,router}.go`、`backend/internal/server/routes/gateway.go`、`backend/internal/config/config.go`、`backend/cmd/server/main.go`（仅 `-machine-code`）、`backend/cmd/licenseserver/**` | 旧本地 `-sn` ed25519 校验已移除。网关每 `license.check_interval_seconds`（默认 1h）回连授权服务，超过 `grace_period_seconds`（默认 2h）拿不到即关闭 API 转发（管理面板保留）。详见 `docs/REMOTE_LICENSE.md` |
 | Anthropic `/v1/messages` 官方对齐 | `backend/internal/handler/gateway_anthropic_validation*.go`、`gateway_handler.go`、`openai_gateway_handler*.go`、`backend/internal/pkg/claude/constants.go`、`backend/internal/service/{domain_constants,setting_features}.go` | 请求校验、thinking 签名校验、max_tokens 上限表、错误 wire 类型对齐 |
+| 操作员角色（RBAC 拆分） | 后端：`backend/internal/domain/constants.go`、`backend/internal/service/{domain_constants,user,admin_user}.go`、`backend/internal/server/middleware/{admin_auth,operator_only}.go`、`backend/internal/server/routes/admin.go`；前端：`frontend/src/types/index.ts`、`frontend/src/api/admin/users.ts`、`frontend/src/stores/auth.ts`、`frontend/src/components/layout/{AppSidebar,AppLayout}.vue`、`frontend/src/components/modelPlaza/PlazaNavBar.vue`、`frontend/src/components/user/profile/ProfileInfoCard.vue`、`frontend/src/components/admin/user/{UserCreateModal,UserEditModal}.vue`、`frontend/src/views/admin/UsersView.vue`、`frontend/src/views/HomeView.vue`、`frontend/src/router/index.ts`、`frontend/src/i18n/locales/{zh,en}/admin/overview.ts` | 见下方「操作员角色」小节 |
 | 杂项 | `.gitignore`（`backend/sub2api-linux*`）、`frontend/package.json`（pnpm `onlyBuiltDependencies`） | 低冲突风险 |
+
+### 操作员角色（RBAC 拆分，2026-12-10）
+
+在原有 `admin` / `user` 之外新增第三角色 `operator`（操作员），是一个**精简后台角色**：
+
+| 功能 | 管理员 admin | 操作员 operator | 用户 user |
+|---|---|---|---|
+| 账号管理 `/admin/accounts` | ✅ | ✅ | ❌ |
+| 分组管理 `/admin/groups` | ✅ | ✅ | ❌ |
+| IP（代理）管理 `/admin/proxies` | ✅ | ✅ | ❌ |
+| 用户管理 / 系统设置 / 仪表盘 / 运维 / 审计 / 其他后台 | ✅ | ❌ | ❌ |
+| 禁用 / 删除 / 改密「操作员」 | ❌（受保护） | — | — |
+
+实现要点（rebase 时重点核对这些不变量）：
+
+- **常量**：`domain.RoleOperator = "operator"`，`service.RoleOperator` 转引；`User.IsOperator()` / `User.IsStaff()`（admin 或 operator）。
+- **认证**：`middleware/admin_auth.go` 的 `validateJWTForAdmin` 放行条件由 `IsAdmin()` 放宽为 `IsStaff()`（操作员也能进后台）。
+- **路由**（`routes/admin.go`，**最易冲突**）：
+  - 主 `/admin` 组在原有中间件后追加 `middleware.AdminOnly()` → 除下述三项外，所有后台路由对操作员返回 403。
+  - 另建平行组 `adminOp := v1.Group("/admin")`（挂同样的 adminAuth/限流/审计/受限密钥中间件，但**不加** `AdminOnly`、**不加** `AdminComplianceGuard`），只注册 `registerGroupRoutes` / `registerAccountRoutes` / `registerProxyRoutes` 三块。
+  - 因 Gin 路由树扁平，`/admin/{groups,accounts,proxies}` 由 `adminOp` 接管（admin+operator 可达），其余由 `admin` 组接管（仅 admin）。**若上游改了这三个 register 函数的签名，需同步改 `adminOp` 里的调用。**
+- **服务层保护**（`service/admin_user.go`）：`normalizeUserRole` 接受 `operator`；`UpdateUser` 禁止禁用/改密操作员；`DeleteUser` 禁止删除操作员。
+- **前端**：
+  - `stores/auth.ts` 暴露 `isOperator` / `isStaff` / `staffHomePath`（admin→`/admin/dashboard`，operator→`/admin/groups`，user→`/dashboard`）。
+  - `AppSidebar.vue`：`adminNavItems` 对操作员只保留 `{accounts, groups, proxies}` 三项且不追加 API密钥/MCP/系统设置/自定义菜单；`homePath` 用 `staffHomePath`。
+  - `router/index.ts`：守卫对操作员做白名单拦截（仅 `/admin/{accounts,groups,proxies}`，其余拦回 `staffHomePath`）。
+  - 角色下拉（`UserCreateModal` / `UserEditModal`）与 `UsersView` 筛选/操作按钮均已纳入 `operator`；`UsersView` 对操作员行隐藏「禁用」「删除」。
+- **无 DB 迁移**：`role` 列本就是自由字符串，存量用户仍是 `admin`/`user`，新角色仅在创建/编辑时手动指派。
 
 > 原则：**每个功能尽量收敛在自己的文件集合内**，这样 rebase 冲突面可控、可按功能独立提 PR。
 
@@ -75,6 +104,11 @@ git rebase main
 4. **wire 相关文件**（`backend/cmd/server/wire.go`、`wire_gen.go`）
    - 若上游改了 DI 图，rebase 后需重新生成：`cd backend && go generate ./cmd/server`（wire）。
 5. **测试文件**：多为「双方都在文件尾部追加测试」型冲突，两边都保留即可。
+6. **操作员角色相关**（RBAC 拆分，详见 §2「操作员角色」小节）
+   - `routes/admin.go`：上游若重构了 `RegisterAdminRoutes` 的中间件链或 `registerGroupRoutes`/`registerAccountRoutes`/`registerProxyRoutes` 的签名，需同步我方「主组加 `AdminOnly()` + 平行 `adminOp` 组只挂这三块」的结构。
+   - `service/admin_user.go`：上游若在 `UpdateUser`/`DeleteUser`/`normalizeUserRole` 同区域并行改动，保留我方对 `operator` 的保护分支（禁禁用/禁改密/禁删除 + 角色枚举含 operator）。
+   - `middleware/admin_auth.go`：`validateJWTForAdmin` 的放行条件须保持 `IsStaff()`（不要退回 `IsAdmin()`）。
+   - 前端 `AppSidebar.vue` / `router/index.ts` / `stores/auth.ts`：上游若改导航结构或守卫，保留操作员白名单（仅 accounts/groups/proxies）与 `staffHomePath`。
 
 ### 3.3 验证（每次 rebase 后必做）
 
