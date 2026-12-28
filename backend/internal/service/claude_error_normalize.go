@@ -11,10 +11,14 @@ import "net/http"
 // 客户端。handler 层的同名包装（normalizeClaudeErrorType）委托到这里。
 
 // officialClaudeErrorTypes 是官方 Anthropic 错误类型全集。
+// 注：forbidden_error 虽不在 Anthropic 公开文档的类型表中，但上游生产代码
+// （openai_gateway_messages*.go 等多处）用它表达 reasoning-effort 策略拒绝（403），
+// 故纳入保留集合，避免被归一成 permission_error 而丢失语义（v0.2.29-33 对齐）。
 var officialClaudeErrorTypes = map[string]bool{
 	"invalid_request_error":      true,
 	"authentication_error":       true,
 	"permission_error":           true,
+	"forbidden_error":            true,
 	"billing_error":              true,
 	"not_found_error":            true,
 	"conflict_error":             true,

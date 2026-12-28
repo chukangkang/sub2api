@@ -540,17 +540,16 @@ func TestValidateAnthropicRequest_Opus55Matrix(t *testing.T) {
 		body := fmt.Sprintf(`{"model": "%s", "max_tokens": 100, "messages": [{"role": "user", "content": "hi"}]}`, model)
 		require.NoError(t, validateAnthropicRequest([]byte(body), true, ""))
 	})
-	t.Run("enabled_rejected", func(t *testing.T) {
+	t.Run("enabled_deferred_to_service_layer", func(t *testing.T) {
+		// opus-5-5 的 thinking.type 合法性交由 service 层（gateway_request.go）裁决，
+		// handler 校验层放行，以便流式请求以 SSE 错误帧返回（见
+		// TestGatewayMessagesErrorAfterQueuePing）。此处仅验证 handler 层不拦截。
 		body := fmt.Sprintf(`{"model": "%s", "max_tokens": 4096, "messages": [{"role": "user", "content": "hi"}], "thinking": {"type": "enabled", "budget_tokens": 2048}}`, model)
-		err := validateAnthropicRequest([]byte(body), true, "")
-		require.Error(t, err)
-		require.Equal(t, `"thinking.type.enabled" is not supported for this model. Use "thinking.type.adaptive" and "output_config.effort" to control thinking behavior.`, err.Error())
+		require.NoError(t, validateAnthropicRequest([]byte(body), true, ""))
 	})
-	t.Run("disabled_rejected", func(t *testing.T) {
+	t.Run("disabled_deferred_to_service_layer", func(t *testing.T) {
 		body := fmt.Sprintf(`{"model": "%s", "max_tokens": 100, "messages": [{"role": "user", "content": "hi"}], "thinking": {"type": "disabled"}}`, model)
-		err := validateAnthropicRequest([]byte(body), true, "")
-		require.Error(t, err)
-		require.Contains(t, err.Error(), `"thinking.type.disabled" is not supported for this model`)
+		require.NoError(t, validateAnthropicRequest([]byte(body), true, ""))
 	})
 	t.Run("sampling_temp_rejected", func(t *testing.T) {
 		body := fmt.Sprintf(`{"model": "%s", "max_tokens": 100, "messages": [{"role": "user", "content": "hi"}], "temperature": 0.7}`, model)
@@ -585,9 +584,11 @@ func TestValidateAnthropicRequest_Opus55Matrix(t *testing.T) {
 		require.Equal(t, `'max_tokens': 128001 > 128000 - 'max_tokens' should be smaller than or equal to 128000`, err.Error())
 	})
 	t.Run("dated_variant_normalized", func(t *testing.T) {
-		// 带日期后缀的变体应归一到 opus-5-5 家族
-		body := `{"model": "claude-opus-5-5-20260901", "max_tokens": 100, "messages": [{"role": "user", "content": "hi"}], "thinking": {"type": "disabled"}}`
-		require.Error(t, validateAnthropicRequest([]byte(body), true, ""))
+		// 带日期后缀的变体应归一到 opus-5-5 家族（用 max_tokens 上限 128000 验证归一生效）
+		body := `{"model": "claude-opus-5-5-20260901", "max_tokens": 128001, "messages": [{"role": "user", "content": "hi"}]}`
+		err := validateAnthropicRequest([]byte(body), true, "")
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "128001 > 128000")
 	})
 }
 

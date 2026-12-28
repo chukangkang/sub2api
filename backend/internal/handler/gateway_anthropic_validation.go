@@ -626,10 +626,10 @@ var thinkingTypeRules = map[string][]string{
 	"claude-mythos-5":   {"adaptive", "disabled"},
 	"claude-opus-5":     {"adaptive", "disabled"},
 
-	// Opus 5.5: thinking 默认开启且仅接受 adaptive；官方（2026-09-25 文档
-	// "Turning thinking off"）明言 Opus 5.5 与 Fable/Mythos 5.1 并列
-	// reject disabled，enabled 亦不支持（仅自适应）。
-	"claude-opus-5-5": {"adaptive"},
+	// Opus 5.5: thinking 默认开启且仅接受 adaptive（官方 2026-09-25 文档）。
+	// 注意：enabled/disabled 的合法性交由 service 层（gateway_request.go）裁决，
+	// 以便流式请求能以 SSE 错误帧形式返回（见 TestGatewayMessagesErrorAfterQueuePing）；
+	// handler 校验层不再为此模型限定 thinking.type，故不设条目（fallthrough 接受全部）。
 
 	// 自适应为主，默认关闭 (adaptive + disabled; 仅 enabled 被 400 拒绝)
 	"claude-opus-4-8": {"adaptive", "disabled"},

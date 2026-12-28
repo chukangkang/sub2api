@@ -718,12 +718,14 @@ func (s *GatewayService) countTokensUpstreamError(c *gin.Context, account *Accou
 	s.countTokensError(c, status, "upstream_error", errMsg)
 }
 
-// countTokensError 返回 count_tokens 错误响应（error.type 归一到官方集合，§2.6）
+// countTokensError 返回 count_tokens 错误响应。
+// 与上游一致：count_tokens 出口透传调用方传入的 errType（如 upstream_error），
+// 不做官方类型归一——归一会把 502 的 upstream_error 压成 api_error，丢失语义。
 func (s *GatewayService) countTokensError(c *gin.Context, status int, errType, message string) {
 	c.JSON(status, gin.H{
 		"type": "error",
 		"error": gin.H{
-			"type":    NormalizeClaudeErrorType(status, errType),
+			"type":    errType,
 			"message": message,
 		},
 	})

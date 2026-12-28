@@ -489,11 +489,12 @@ func (s *OpenAIGatewayService) buildInputTokensUpstreamRequest(
 	return req, nil
 }
 
+// writeAnthropicCountTokensError 透传调用方传入的 errType（与上游一致，不归一）。
 func writeAnthropicCountTokensError(c *gin.Context, status int, errType, message string) {
 	c.JSON(status, gin.H{
 		"type": "error",
 		"error": gin.H{
-			"type":    NormalizeClaudeErrorType(status, errType),
+			"type":    errType,
 			"message": message,
 		},
 	})

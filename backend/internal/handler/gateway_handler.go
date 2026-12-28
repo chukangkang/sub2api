@@ -219,10 +219,15 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
 
-	// Anthropic 官方 API 参数校验（对齐官方校验规则与错误消息）
-	if verr := validateAnthropicRequest(body, true, c.GetHeader("anthropic-beta")); verr != nil {
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", verr.Error())
-		return
+	// Anthropic 官方 API 参数校验（对齐官方校验规则与错误消息）。
+	// 仅对 Claude 家族模型生效：OpenAI 桥接的非 Claude 模型（deepseek/qwen/glm 等）
+	// 保持透传，其 thinking/output_config 等字段交由各自 reasoning-effort 策略处理，
+	// 避免官方校验抢先 400（见 composite_pool_cn_reasoning_policy 系列测试）。
+	if isClaudeFamilyModel(reqModel) {
+		if verr := validateAnthropicRequest(body, true, c.GetHeader("anthropic-beta")); verr != nil {
+			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", verr.Error())
+			return
+		}
 	}
 
 	// thinking 块签名结构校验（可配置，默认开）：上游多数链路不验签，

@@ -62,12 +62,12 @@ func ReadUpstreamResponseBody(reader io.Reader, cfg *config.Config, c *gin.Conte
 }
 
 // anthropicTooLargeError 以 Anthropic Messages API 格式写入超限错误。
-// error.type 归一到官方集合（502 → api_error，§2.6）。
+// 与上游一致：count_tokens 超限用 upstream_error（不归一，避免 502 被压成 api_error）。
 func anthropicTooLargeError(c *gin.Context) {
 	c.JSON(http.StatusBadGateway, gin.H{
 		"type": "error",
 		"error": gin.H{
-			"type":    NormalizeClaudeErrorType(http.StatusBadGateway, "upstream_error"),
+			"type":    "upstream_error",
 			"message": "Upstream response too large",
 		},
 	})
