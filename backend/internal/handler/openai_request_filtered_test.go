@@ -273,7 +273,7 @@ func newRequestFilteredHandler(t *testing.T, accounts []service.Account, upstrea
 	gateway := service.NewOpenAIGatewayService(repo, &f.logs, nil, nil, nil, nil, f.cache, cfg, f.snapshot, f.slots,
 		service.NewBillingService(cfg, nil), nil, billing, upstream, &service.DeferredService{}, nil, nil, nil, nil, nil, nil, nil)
 	return NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing,
-		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg), repo
+		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg, nil), repo
 }
 
 func filteredAccounts(count int) []service.Account {

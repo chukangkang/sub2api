@@ -106,7 +106,7 @@ func newFirstOutputSwitchLimitHandler(t *testing.T, maxSwitches int, upstream se
 		service.NewConcurrencyService(nil),
 		cache,
 		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg),
-		nil, nil, nil, nil, cfg,
+		nil, nil, nil, nil, cfg, nil,
 	)
 }
 

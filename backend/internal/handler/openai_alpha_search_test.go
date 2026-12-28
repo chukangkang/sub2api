@@ -48,7 +48,7 @@ func TestAlphaSearchQueueTimeout(t *testing.T) {
 		cfg := &config.Config{RunMode: config.RunModeSimple}
 		cfg.Gateway.AlphaSearch = config.AlphaSearchConfig{MaxConcurrentPerUser: 1, WaitTimeoutSeconds: 15}
 		h := NewOpenAIGatewayHandler(&service.OpenAIGatewayService{}, service.NewConcurrencyService(nil),
-			&service.BillingCacheService{}, &service.APIKeyService{}, nil, nil, nil, nil, cfg)
+			&service.BillingCacheService{}, &service.APIKeyService{}, nil, nil, nil, nil, cfg, nil)
 		release := h.alphaSearchLimiter.acquire(t.Context(), 2)
 		require.NotNil(t, release)
 		defer release()

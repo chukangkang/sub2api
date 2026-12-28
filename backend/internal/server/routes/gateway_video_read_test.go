@@ -761,7 +761,7 @@ func newVideoRouteHarness(t *testing.T, bridgeEnabled bool, groupPlatform string
 		),
 		OpenAIGateway: handler.NewOpenAIGatewayHandler(
 			openAIGateway, concurrencyService, billingCache, apiKeyService,
-			nil, nil, opt.moderationSvc, nil, cfg,
+			nil, nil, opt.moderationSvc, nil, cfg, nil,
 		),
 		AsyncImage: handler.NewAsyncImageHandler(nil, nil),
 	}

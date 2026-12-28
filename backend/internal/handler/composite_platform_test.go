@@ -472,7 +472,7 @@ func TestOpenAIResponsesHTTPPassthrough_CompositeRouteRecordsUpstreamModelAndMap
 				nil, nil, nil, nil, nil, nil, nil,
 			)
 			h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing,
-				service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg)
+				service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg, nil)
 
 			groupID := int64(28)
 			body := fmt.Sprintf(`{"model":"%s","stream":%t,"instructions":"test","input":[{"type":"text","text":"hi"}]}`, tc.upstreamModel, tc.stream)

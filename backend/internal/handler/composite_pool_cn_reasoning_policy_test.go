@@ -195,7 +195,7 @@ func configureCNPoolPolicyServices(t *testing.T, h *compositePoolMessagesHarness
 		cfg, snapshot, nil, billing, nil, nil, nil, h.gwUpstream,
 		nil, nil, nil, nil, nil, nil, nil, channel, nil, nil, nil, nil,
 	)
-	handler := NewOpenAIGatewayHandler(openAI, concurrency, h.handler.billingCacheService, &service.APIKeyService{}, nil, nil, nil, nil, cfg)
+	handler := NewOpenAIGatewayHandler(openAI, concurrency, h.handler.billingCacheService, &service.APIKeyService{}, nil, nil, nil, nil, cfg, nil)
 	require.Empty(t, handler.missingResponsesDependencies())
 	h.handler.openAIHandler = handler
 	return handler
