@@ -2,7 +2,7 @@
 
 > 适用对象：`chukangkang/sub2api`（fork）相对上游 `Wei-Shaw/sub2api` 的自有功能分支。
 > 本文档描述如何在上游持续更新时，低成本地把自有功能同步到新版本基线上。
-> 最后更新：2026-12-09
+> 最后更新：2026-12-28
 
 ## 1. 仓库与远程布局
 
@@ -20,14 +20,15 @@
 | `anthropic-api-style-v0.2.8` | 上游 v0.2.8 | **存档分支**（2026-10-19 起），仅作移植来源参照 |
 | `anthropic-api-style-v0.2.17` | 上游 v0.2.17 | **存档分支**（2026-11-30 起），仅作移植来源参照 |
 | `anthropic-api-style-v0.2.26` | 上游 v0.2.26 | **存档分支**（2026-12-09 起），仅作移植来源参照 |
-| `anthropic-api-style-v0.2.28` | 上游最新 main（v0.2.28） | **活跃功能分支**，承载全部自有功能 |
+| `anthropic-api-style-v0.2.28` | 上游 v0.2.28 | **存档分支**（2026-12-28 起），仅作移植来源参照 |
+| `anthropic-api-style-v0.2.33` | 上游最新 main（v0.2.33） | **活跃功能分支**，承载全部自有功能 |
 
 ### 分支命名约定
 
 `anthropic-api-style-v<基础版本号>`，后缀是该分支所基于的上游版本（不是下一个发布版本）。
 例：基于 v0.2.8 的 main → `anthropic-api-style-v0.2.8`；上游出 v0.2.9 后 rebase 到位即改名为 `anthropic-api-style-v0.2.9`（`git branch -m` + 推新删旧）。
 
-## 2. 自有功能清单（当前在 v0.2.28 分支上）
+## 2. 自有功能清单（当前在 v0.2.33 分支上）
 
 | 功能 | 主要文件 | 备注 |
 |---|---|---|
@@ -116,6 +117,18 @@ rebase 改写历史，必须强推；用 `--force-with-lease` 防覆盖他人提
 >   - `wire_gen.go`：上游让 `ProvideGatewayHandler` 依赖 `openAIGatewayHandler`（须先定义它），我方给 `ProvideOpenAIGatewayHandler` 追加 `settingService`，取并集（保上游顺序 + 两方追加参数）。
 > - 上游 v0.2.27/v0.2.28 新增测试用旧 9 参 `NewOpenAIGatewayHandler`，补尾随 `, nil`（settingService）：`openai_alpha_search_test.go`、`gateway_composite_{cross_platform_dispatch,pool_attempt_policy,pool_policy}_test.go`、`gateway_models_pinned_test.go`（独立提交 `be89fc07b`）。
 > - 验证：WSL `go build ./...` + handler(70s)/routes(10s)/pkg-claude/service(293s) 四组 unit 全绿。
+
+> 实战补充（2026-12-28，v0.2.28 → v0.2.33，走 §3.2 rebase）：
+> - 上游跨度 449 提交 / 771 文件，与自有文件重叠 31 个；本分支 2026-12-10 刚剥离操作员提交、自有 18 提交线性 → 选 rebase 而非重建。
+> - rebase 冲突 3 处：`main.go`（×2，上游新增 `graceful` 蓝绿 supervisor 与我方 license 区叠加，commit1 保留双方、commit5 删本地 license 辅助函数并保留 `runSetupServer(rt)` 签名）+ 5 个 handler/service 文件（上游新增 `securityAuditStreamCommitted` 早退、`countTokensUpstreamError`、`parseSSEUsagePassthrough`/`MarkClaudeRefusalPayload` 与我方 Anthropic 对齐包装并存，取并集）。
+> - **rebase 后另有 9 个确定性测试失败**（非 flaky，均为上游 v0.2.29-33 新增测试 vs 我方特性碰撞），分两个提交修复：
+>   - `test: adapt upstream v0.2.33 tests to NewOpenAIGatewayHandler settingService arg`（`a9147a67c`）：6 个上游新测试用旧 9 参构造，补尾随 `, nil`。
+>   - `fix(anthropic): reconcile strict validation with upstream v0.2.33 reasoning-effort behavior`（`210eab137`），三类：
+>     - **A**：`forbidden_error`（403 reasoning-effort 拒绝）被 `NormalizeClaudeErrorType` 压成 `permission_error`；上游生产代码有意发 `forbidden_error` → 加入 `officialClaudeErrorTypes` 保留集合。
+>     - **B**：count_tokens 错误出口被我方套了归一化，把 `upstream_error` 压成 `api_error`；上游用原始 errType → `countTokensError`/`writeAnthropicCountTokensError`/`anthropicTooLargeError` 三处改回透传。
+>     - **C**：`validateAnthropicRequest` 比上游严且抢在 service 层策略前 400 → `Messages` 处理器加 `isClaudeFamilyModel(reqModel)` 门控（非 Claude 模型透传）；并从 `thinkingTypeRules` 移除 `claude-opus-5-5` 条目，让其 thinking.type 合法性交给 service 层（流式可发 SSE 错误帧），同步微调 `TestValidateAnthropicRequest_Opus55Matrix`。
+> - 验证：WSL `go build ./...` + handler(121s)/routes(11s)/pkg-claude/service(322s) 四组 unit 全绿（`RESULT=ALL_PASS`）。
+> - 环境坑：精简 WSL 无 `grep`/`head`/`tail`/`cat`/`awk`，且 `/tmp` 在空闲关机时被清空 → 验证脚本日志写到 `/mnt/e/...`（Windows 挂载盘）；`$?` 经 PowerShell 双引号会被吞，退出码落盘到文件再读。
 
 ### 3.5 提 PR
 
