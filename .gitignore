@@ -94,6 +94,8 @@ temp/
 # 本地 API 探测残留（请求体/响应/带 key 的脚本，勿入库）
 /tmp_*.json
 /tmp_*.txt
+/tmp_*.sh
+/tmp_*.py
 /body_*.json
 /v_*.json
 /poll.ps1
