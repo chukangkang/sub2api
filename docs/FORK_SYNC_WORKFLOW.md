@@ -168,7 +168,8 @@ rebase 改写历史，必须强推；用 `--force-with-lease` 防覆盖他人提
   ```bash
   wsl -e bash /mnt/e/sd/sub2api/backend/scripts/build-linux.sh
   ```
-- 产物 `backend/bin/sub2api`（ELF，embed 前端，~117MB）。
+- 产物 `backend/bin/sub2api`（ELF x86-64 静态链接 stripped，embed 前端，~126MB @ v0.2.33）。
+- 热更新到运行中容器的步骤见 `deploy/DEPLOY_GATEWAY_CN.md` §6.1。
 - 坑：`wsl -e bash -c "..."` 里嵌套引号/`$` 极易翻车，复杂命令写成 `.sh` 文件再执行。
 
 ### Windows（备用）

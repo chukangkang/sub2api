@@ -398,6 +398,50 @@ tar czf sub2api-backup-$(date +%F).tar.gz /opt/sub2api /var/lib/sub2api
 # 别忘了 pg_dump 数据库
 ```
 
+### 6.1 热更新二进制到运行中的容器
+
+适用于**不想重建镜像**、只想快速替换容器内二进制的场景（如紧急修复、灰度验证）。
+前提是你在本地已完成编译（见 §3.1），产物为 `backend/bin/sub2api`（ELF x86-64，embed 前端）。
+
+#### 步骤
+
+```bash
+# ── ① 传输到服务器（在 Windows 开发机上执行）──
+# 传 gzip 压缩件（~39MB，推荐）
+scp e:\sd\sub2api\backend\sub2api-linux.gz user@server:/tmp/sub2api-linux.gz
+# 或传裸文件（~126MB）
+scp e:\sd\sub2api\backend\bin\sub2api user@server:/tmp/sub2api
+
+# ── ② 在服务器上：解压（若传的是 .gz）──
+gunzip -c /tmp/sub2api-linux.gz > /tmp/sub2api
+chmod +x /tmp/sub2api
+
+# ── ③ 拷入容器（容器名固定为 sub2api，二进制路径 /app/sub2api）──
+docker cp /tmp/sub2api sub2api:/app/sub2api
+
+# ── ④ 修属主（容器内 uid/gid 1000 = sub2api 用户）──
+docker exec sub2api chown 1000:1000 /app/sub2api
+docker exec sub2api chmod 755 /app/sub2api
+
+# ── ⑤ 重启容器（entrypoint 会重新 exec 新二进制）──
+docker restart sub2api
+
+# ── ⑥ 验证 ──
+curl -s http://127.0.0.1:8080/health          # → {"status":"ok"}
+docker exec sub2api /app/sub2api -version     # → Sub2API 0.2.xx (...)
+docker logs sub2api --tail 20                 # 确认无 panic / migration 报错
+```
+
+#### 注意事项
+
+| 点 | 说明 |
+|---|---|
+| **不持久** | `docker cp` 只改运行中容器的 overlay 层。一旦容器被 `docker rm` 后重建（`docker compose up -d` 检测到镜像变化、`docker compose down && up`），新二进制丢失，回退到镜像内旧版。**正式发版仍建议重建镜像**（§6 升级流程）。 |
+| **前端已内嵌** | 编译时 `-tags embed` 已将最新前端打进二进制，无需另外拷 `dist`。 |
+| **数据卷不受影响** | `./data:/app/data` 是独立 bind mount，重启不丢数据。 |
+| **license 不受影响** | 机器身份（hostname + machine-id + product-uuid）由容器配置决定，换二进制不改变这三项。 |
+| **资源文件** | 若本次更新涉及 `backend/resources/`（如 i18n 翻译、模板），还需一并 `docker cp` 到 `/app/resources/`。 |
+
 ## 7. 故障排查
 
 | 现象 | 排查 |

@@ -173,7 +173,7 @@ func (m *Manager) snapshotLocked(now time.Time) Snapshot {
 		LastError:   m.lastErr,
 	}
 	if !m.cfg.Enabled() {
-		snap.Allowed = true
+		snap.Allowed = false
 		snap.Reason = ReasonDisabled
 		return snap
 	}
