@@ -7,7 +7,7 @@
 ## 0. 拉取代码
 
 ```bash
-git clone -b anthropic-api-style-v0.2.28 https://github.com/chukangkang/sub2api.git
+git clone -b anthropic-api-style-v0.2.33 https://github.com/chukangkang/sub2api.git
 cd sub2api
 ```
 
@@ -45,8 +45,8 @@ docker build -t sub2api:local -f Dockerfile .
 常用选项：
 
 ```bash
-# 手动指定版本号（默认自动读 backend/scripts/resolve-version.sh → 0.2.28）
-docker build -t sub2api:local --build-arg VERSION=0.2.28 -f Dockerfile .
+# 手动指定版本号（默认自动读 backend/scripts/resolve-version.sh → 0.2.33）
+docker build -t sub2api:local --build-arg VERSION=0.2.33 -f Dockerfile .
 
 # ARM 机器（Apple Silicon 等）
 docker build --platform linux/arm64 -t sub2api:local-arm -f Dockerfile .
@@ -61,7 +61,7 @@ docker build --build-arg GOPROXY=https://goproxy.cn,direct -t sub2api:local -f D
 
 ```bash
 docker images sub2api
-docker run --rm sub2api:local /app/sub2api -version   # 应打印 0.2.28
+docker run --rm sub2api:local /app/sub2api -version   # 应打印 0.2.33
 docker run --rm sub2api:local /app/sub2api -machine-code   # 取机器码（见 §4.1）
 ```
 
@@ -192,7 +192,7 @@ docker compose -f docker-compose.local.yml logs -f sub2api
 ```bash
 # WSL 或 Linux（脚本自带 Go 环境自检）
 wsl -e bash /mnt/e/sd/sub2api/backend/scripts/build-linux.sh
-# 产物：backend/bin/sub2api（ELF，~117 MB，embed 前端）
+# 产物：backend/bin/sub2api（ELF x86-64 静态链接 stripped，~126 MB，embed 前端）
 ```
 
 或手动交叉编译（任意机器）：
@@ -336,7 +336,34 @@ journalctl -u sub2api --no-pager | grep -i license
 正常输出类似：
 
 ```
-INFO license verified key=lic_abc123... expires=2027-12-31T00:00:00Z
+license: check ok, expires_at=2028-12-30T10:00:00Z
+```
+
+异常输出（license 无效时）：
+
+```
+license: gateway disabled, reason=unknown_license expires_at=never
+license: gateway disabled, reason=machine_mismatch expires_at=never
+license: gateway disabled, reason=revoked expires_at=2028-12-30T10:00:00Z
+```
+
+此时 `/v1/*` 转发路由返回 **403** + 响应头 `X-Sub2api-License-Status: <reason>`，
+管理面板（`/api/v1`）和登录不受影响。
+
+快速验证 gate 是否生效（在服务器上）：
+
+```bash
+# 临时换假 key
+cd deploy && cp .env .env.bak && sed -i 's/^LICENSE_KEY=.*/LICENSE_KEY=lic_FAKE/' .env
+docker compose -f docker-compose.yml up -d sub2api && sleep 6
+
+# 打请求，期望 403 + X-Sub2api-License-Status: unknown_license
+curl -s -D - -o /dev/null http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer <你的sk-key>" -H "Content-Type: application/json" \
+  -d '{"model":"test","messages":[{"role":"user","content":"hi"}]}'
+
+# 恢复
+mv .env.bak .env && docker compose -f docker-compose.yml up -d sub2api
 ```
 
 ## 5. 反向代理（生产必做）
@@ -441,6 +468,7 @@ docker logs sub2api --tail 20                 # 确认无 panic / migration 报�
 | **数据卷不受影响** | `./data:/app/data` 是独立 bind mount，重启不丢数据。 |
 | **license 不受影响** | 机器身份（hostname + machine-id + product-uuid）由容器配置决定，换二进制不改变这三项。 |
 | **资源文件** | 若本次更新涉及 `backend/resources/`（如 i18n 翻译、模板），还需一并 `docker cp` 到 `/app/resources/`。 |
+| **buildx 缓存** | Dockerfile 里 `--mount=type=cache,id=sub2api-gobuild` 的 named cache **不受 `--no-cache` 影响**，会跨构建复用 Go 编译产物。改了源码但二进制没变时，先 `docker buildx prune -af` 再重建。 |
 
 ## 7. 故障排查
 
@@ -450,8 +478,12 @@ docker logs sub2api --tail 20                 # 确认无 panic / migration 报�
 | 首次启动卡在 migration | 正常，PG 冷启动 + migration 约 10–30s；超时看 `SETUP_MIGRATION_TIMEOUT_SECONDS` |
 | 登录后立刻退出 | `JWT_SECRET` 未固定（每次重启随机生成），在 `.env` 设固定值 |
 | 2FA 扫码后无法登录 | `TOTP_ENCRYPTION_KEY` 未固定，同上 |
-| 网关 503 + `license_grace_expired` | 授权服务端不可达超过宽限期；检查 `server_url` 网络连通性与证书 |
-| 网关 503 + `license_never_verified` | 首次校验未成功；检查 `key` 是否正确、`server_url` 是否可达 |
+| 网关 **403** + `X-Sub2api-License-Status: revoked` | license 已被吊销；在授权服务端重新签发或撤销吊销 |
+| 网关 **403** + `X-Sub2api-License-Status: unknown_license` | `LICENSE_KEY` 不正确或服务端无此记录；检查 `.env` 的 `LICENSE_KEY` 拼写 |
+| 网关 **403** + `X-Sub2api-License-Status: machine_mismatch` | 机器码不匹配；通常是 compose 缺 `hostname: sub2api`（随机 hostname → 机器码漂移）；固定 hostname 后重新签发 license |
+| 网关 **403** + `X-Sub2api-License-Status: expired` | license 已过期；在授权服务端 `renew` 延长有效期 |
+| 网关 **403** + `X-Sub2api-License-Status: grace_expired` | 授权服务端不可达超过宽限期；检查 `server_url` 网络连通性与证书 |
+| 网关 **403** + `X-Sub2api-License-Status: never_verified` | 首次校验未成功；检查 `key` 是否正确、`server_url` 是否可达 |
 | 前端白屏 | 确认镜像是从 fork 构建的（含前端 embed），非上游 `weishaw/sub2api` 镜像 |
 | 内存持续增长 | 检查 `GATEWAY_MAX_IDLE_CONNS` 等连接池参数是否过大 |
 
@@ -462,4 +494,4 @@ docker logs sub2api --tail 20                 # 确认无 panic / migration 报�
 | 镜像来源 | Docker Hub `weishaw/sub2api:latest` | 需从源码 `docker build` |
 | 授权机制 | 无 | 远程授权（`license.*` 配置 + licenseserver） |
 | Anthropic 对齐 | 基础 | `/v1/messages` 完整官方对齐（校验、签名、错误类型） |
-| 分支 | `main` | `anthropic-api-style-v0.2.28` |
+| 分支 | `main` | `anthropic-api-style-v0.2.33` |
